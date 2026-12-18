@@ -127,7 +127,7 @@ export function printStockPdf(
       @page{size:A4 landscape;margin:12mm}body{font:12px Arial,sans-serif;color:#172033}h1{font-size:20px;margin:0 0 5px}p{margin:0 0 16px;color:#5d6878}table{width:100%;border-collapse:collapse}th{background:#1769d2;color:#fff;text-align:left;padding:8px}td{padding:7px 8px;border-bottom:1px solid #dce2ea;vertical-align:top}tr:nth-child(even) td{background:#f5f7fa}.meta{display:flex;justify-content:space-between}.low{color:#b3261e;font-weight:700}</style></head><body>
       <div class="meta"><div><h1>${escapeHtml(title)}</h1><p>Сформировано ${escapeHtml(new Date().toLocaleString('ru-RU'))}</p></div><strong>${selected.length} позиций</strong></div>
       <table><thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead><tbody>${rows.map((row, index) => `<tr${selected[index].belowMinimum ? ' class="low"' : ''}>${row.map((value) => `<td>${escapeHtml(String(value))}</td>`).join('')}</tr>`).join('')}</tbody></table>
-      <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),120));<\/script></body></html>`);
+      <script>window.addEventListener('load',()=>setTimeout(()=>window.print(),120));</script></body></html>`);
     report.document.close();
 }
 

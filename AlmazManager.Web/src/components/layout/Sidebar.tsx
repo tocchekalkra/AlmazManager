@@ -11,6 +11,7 @@ import {
     ClipboardCheck,
     FileText,
     Gauge,
+    ChartColumn,
     History,
     Layers3,
     Package,
@@ -116,7 +117,7 @@ const sections: SidebarSection[] = [
             {
                 to: '/inventory',
                 label:
-                    'Инвентаризация склада',
+                    'Инвентаризация',
 
                 icon:
                     ClipboardCheck,
@@ -128,7 +129,7 @@ const sections: SidebarSection[] = [
             {
                 to: '/inventory/oracal',
                 label:
-                    'Инвентаризация ORACAL',
+                    'Пересчёт ORACAL',
 
                 icon:
                     SwatchBook,
@@ -140,7 +141,7 @@ const sections: SidebarSection[] = [
     },
 
     {
-        title: 'ДОКУМЕНТЫ',
+        title: 'УЧЁТ',
 
         items: [
             {
@@ -149,6 +150,11 @@ const sections: SidebarSection[] = [
                 icon: FileText,
             },
 
+            {
+                to: '/consumption',
+                label: 'Статистика расхода',
+                icon: ChartColumn,
+            },
             {
                 to: '/operations',
                 label:
@@ -443,95 +449,22 @@ export default function Sidebar() {
     return (
         <aside className="sidebar">
             <div className="brand">
-                <div className="brand-mark">
-                    W
-                </div>
-
-                <div className="brand-copy">
-                    <div className="brand-title">
-                        Almaz
-                        <span>
-                            Manager
-                        </span>
-                    </div>
-
-                    <div className="brand-subtitle">
-                        система складского
-                        учёта
-                    </div>
-                </div>
+                <img src="/almaz.svg" width="35" height="35" alt="" />
+                <div className="brand-title">Almaz<span>Manager</span></div>
             </div>
-
-            <nav className="sidebar-navigation">
-                {visibleSections.map(
-                    (
-                        section,
-                        index,
-                    ) => (
-                        <div
-                            className="sidebar-section"
-                            key={`${section.title}-${index}`}
-                        >
-                            {section.title && (
-                                <div className="sidebar-section-title">
-                                    {
-                                        section.title
-                                    }
-                                </div>
-                            )}
-
-                            {section.items.map(
-                                item => {
-                                    const Icon =
-                                        item.icon;
-
-                                    return (
-                                        <NavLink
-                                            key={
-                                                item.to
-                                            }
-                                            to={
-                                                item.to
-                                            }
-
-                                            /*
-                                             * Точное совпадение маршрута.
-                                             *
-                                             * /inventory
-                                             * не подсвечивается на
-                                             * /inventory/oracal
-                                             */
-                                            end
-                                            className={({
-                                                isActive,
-                                            }) =>
-                                                `sidebar-link ${isActive
-                                                    ? 'sidebar-link-active'
-                                                    : ''
-                                                }`
-                                            }
-                                        >
-                                            <Icon
-                                                size={
-                                                    20
-                                                }
-                                                strokeWidth={
-                                                    1.8
-                                                }
-                                            />
-
-                                            <span>
-                                                {
-                                                    item.label
-                                                }
-                                            </span>
-                                        </NavLink>
-                                    );
-                                },
-                            )}
-                        </div>
-                    ),
-                )}
+            <nav className="sidebar-navigation" aria-label="Основное меню">
+                {visibleSections.map(section => (
+                    <div className="sidebar-section" key={section.title}>
+                        {section.title && <div className="sidebar-section-title">{section.title}</div>}
+                        {section.items.map(({ to, label, icon: Icon }) => (
+                            <NavLink key={to} to={to} end title={label} aria-label={label}
+                                className={({ isActive }) => 'sidebar-link' + (isActive ? ' sidebar-link-active' : '')}>
+                                <Icon size={18} strokeWidth={1.8} />
+                                <span>{label}</span>
+                            </NavLink>
+                        ))}
+                    </div>
+                ))}
             </nav>
         </aside>
     );

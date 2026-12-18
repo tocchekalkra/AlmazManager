@@ -1,9 +1,8 @@
-import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, BarChart3, Boxes, CalendarClock, Droplets, FileText, PackageCheck } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Boxes, CalendarClock, ChevronRight, RefreshCw, PackageCheck, FileText, MoveRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import api from '../api/api';
-import { useAuth } from '../auth/AuthContext';
 import { filmMarkerText } from '../utils/material';
 
 type AttentionMaterial = { materialId: string; name: string; article: string; category: string; quantity: number; minimumQuantity: number; unit: string; status: string };
@@ -18,64 +17,177 @@ type DashboardResponse = {
 
 const number = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 });
 
+const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const docDate = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const dayLabel = new Intl.DateTimeFormat('ru-RU', { weekday: 'short' });
+const dayNumber = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' });
+const lowStock = '/stock?belowMinimum=true';
+
 export default function DashboardPage() {
-    const navigate = useNavigate();
-    const { user } = useAuth();
     const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
+    const [updated, setUpdated] = useState<Date | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [revision, refresh] = useState(0);
 
     useEffect(() => {
-        let cancelled = false;
-        api.get<DashboardResponse>('/dashboard')
-            .then((response) => { if (!cancelled) setDashboard(response.data); })
-            .catch((requestError) => { if (!cancelled) setError(requestError?.response?.data?.message ?? 'Не удалось загрузить обзор склада.'); })
-            .finally(() => { if (!cancelled) setLoading(false); });
-        return () => { cancelled = true; };
-    }, []);
-
-    const maxActivity = Math.max(1, ...(dashboard?.consumptionDays?.map((day) => day.itemCount) ?? [1]));
-    const currentDate = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
+        const controller = new AbortController();
+        const { signal } = controller;
+        setLoading(true);
+        setError('');
+        api.get<DashboardResponse>('/dashboard', { signal, timeout: 20000 })
+            .then(({ data }) => {
+                if (signal.aborted) return;
+                if (!data || !Array.isArray(data.attentionMaterials) || !Array.isArray(data.recentDocuments)) {
+                    throw new Error('Некорректный ответ');
+                }
+                setDashboard(data);
+                setUpdated(new Date());
+            })
+            .catch(() => {
+                if (!signal.aborted) setError('Не удалось обновить обзор склада.');
+            })
+            .finally(() => { if (!signal.aborted) setLoading(false); });
+        return () => controller.abort();
+    }, [revision]);
 
     return (
-        <div className="page">
-            <div className="page-heading"><div><p className="eyebrow">ALMAZMANAGER</p><h1>Добрый день, {user?.name ?? 'сотрудник'}</h1><p>Главное по складу на текущий момент.</p></div><div className="date-card"><strong>{currentDate}</strong><span>{error ? 'Нет связи со складом' : 'Данные актуальны'}</span></div></div>
-            {error && <div className="form-message error">{error}</div>}
-
-            <section className="stats-grid dashboard-stats-five">
-                <Stat icon={<Boxes />} value={loading ? '—' : String(dashboard?.activeMaterials ?? 0)} label="Материалов" hint="Активные позиции" tone="blue" onClick={() => navigate('/stock')} />
-                <Stat icon={<AlertTriangle />} value={loading ? '—' : String(dashboard?.belowMinimumCount ?? 0)} label="Ниже минимума" hint="Требуют внимания" tone="amber" onClick={() => navigate('/stock?belowMinimum=true')} />
-                <Stat icon={<ArrowDownToLine />} value={loading ? '—' : String(dashboard?.receivingToday ?? 0)} label="Приход сегодня" hint="Проведённые позиции" tone="green" onClick={() => navigate('/documents?type=Receiving')} />
-                <Stat icon={<ArrowUpFromLine />} value={loading ? '—' : String(dashboard?.issueToday ?? 0)} label="Расход сегодня" hint="Проведённые позиции" tone="red" onClick={() => navigate('/documents?type=Issue')} />
-                <Stat icon={<CalendarClock />} value={loading ? '—' : String(dashboard?.issueYesterday ?? 0)} label="Выдано вчера" hint="Проведённые позиции" tone="blue" onClick={() => navigate('/consumption')} />
-                {(dashboard?.inkByMachine ?? []).map((machine) => (
-                    <Stat
-                        key={machine.machineName}
-                        icon={<Droplets />}
-                        value={loading ? '—' : `${number.format(machine.totalLiters)} л`}
-                        label={machine.machineName}
-                        hint="Общий остаток краски"
-                        tone="blue"
-                        onClick={() => navigate(`/stock?category=ink&machine=${encodeURIComponent(machine.machineName)}`)}
-                    />
-                ))}
-            </section>
-
-            <section className="panel dashboard-consumption-card" onClick={() => navigate('/consumption')}>
-                <div className="panel-header"><div><h2><BarChart3 size={17} /> Расход материалов по дням</h2><p>Последние 7 дней · нажмите для подробностей</p></div><button className="text-button" type="button">Открыть статистику</button></div>
-                <div className="mini-consumption-chart">
-                    {(dashboard?.consumptionDays ?? []).map((day) => <div key={day.date} title={`${day.documentCount} документов · ${day.itemCount} позиций${day.topMaterial ? ` · чаще: ${day.topMaterial}` : ''}`}><span style={{ height: `${Math.max(5, day.itemCount / maxActivity * 100)}%` }}><i>{day.itemCount}</i></span><small>{new Date(`${day.date}T00:00:00`).toLocaleDateString('ru-RU', { weekday: 'short', day: '2-digit' })}</small></div>)}
+        <div className="page overview">
+            <div className="overview-title">
+                <div>
+                    <h1>Обзор склада</h1>
+                    <button className="sync" onClick={() => refresh(v => v + 1)} disabled={loading} title="Обновить данные">
+                        <RefreshCw size={14} />
+                        {loading ? 'Обновление…' : error ? 'Повторить загрузку' : updated && 'Обновлено в ' + time.format(updated)}
+                    </button>
                 </div>
-            </section>
-
-            <div className="dashboard-two-columns">
-                <section className="panel"><div className="panel-header"><div><h2>Требуют внимания</h2><p>Три наиболее критичные позиции</p></div><button className="text-button" type="button" onClick={() => navigate('/stock?belowMinimum=true')}>Показать все</button></div><div className="table-wrapper"><table className="data-table"><thead><tr><th>Материал</th><th>Остаток</th><th>Минимум</th><th>Статус</th></tr></thead><tbody>{(dashboard?.attentionMaterials ?? []).slice(0, 3).map((item) => <tr key={item.materialId} onClick={() => navigate(`/stock?material=${item.materialId}`)} className="clickable-row"><td className="primary-cell">{item.name}{filmMarkerText(item.category) ? ` · ${filmMarkerText(item.category)}` : ''}<small className="table-subtitle">{item.article} · {item.category}</small></td><td>{number.format(item.quantity)} {unitLabel(item.unit)}</td><td>{number.format(item.minimumQuantity)} {unitLabel(item.unit)}</td><td><span className={item.quantity <= 0 ? 'status status-danger' : 'status status-warning'}><i className="status-dot" />{item.quantity <= 0 ? 'Нет в наличии' : 'Низкий остаток'}</span></td></tr>)}</tbody></table></div>{!loading && (dashboard?.attentionMaterials.length ?? 0) === 0 && <div className="empty-state"><PackageCheck size={24} />Все остатки в норме</div>}</section>
-
-                <section className="panel"><div className="panel-header"><div><h2>Последние документы</h2><p>Три последние складские операции</p></div><button className="text-button" type="button" onClick={() => navigate('/documents')}>Открыть журнал</button></div><div className="recent-document-list">{(dashboard?.recentDocuments ?? []).slice(0, 3).map((item) => <button key={item.documentId} type="button" onClick={() => navigate(`/documents?document=${item.documentId}`)}><span className={item.type === 'Receiving' ? 'document-icon receiving' : 'document-icon issue'}>{item.type === 'Receiving' ? <ArrowDownToLine size={17} /> : <ArrowUpFromLine size={17} />}</span><span><strong>{item.number} · {item.type === 'Receiving' ? 'Приход' : 'Расход'}</strong><small>{item.summary || 'Состав не указан'} · {item.recipient || item.userFullName}</small></span><time>{new Date(item.postedAtUtc ?? item.createdAtUtc).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time></button>)}</div>{!loading && (dashboard?.recentDocuments.length ?? 0) === 0 && <div className="empty-state"><FileText size={24} />Операций пока нет</div>}</section>
+                <div className="heading-actions">
+                    <Link to="/issue" className="button secondary"><ArrowUpRight size={18} />Расход</Link>
+                    <Link to="/receiving" className="button primary"><ArrowDownLeft size={18} />Приход</Link>
+                </div>
             </div>
+            {error && <div role="alert" className="form-message error">{error}
+                {updated && ' Показаны сохранённые данные на ' + docDate.format(updated) + '.'}</div>}
+            {!dashboard && loading && <div role="status" className="empty-state">Загрузка обзора…</div>}
+            {dashboard && <Summary data={dashboard} />}
         </div>
     );
 }
 
-function Stat({ icon, value, label, hint, tone, onClick }: { icon: ReactNode; value: string; label: string; hint: string; tone: string; onClick: () => void }) { return <button type="button" className={`stat-card stat-${tone} clickable-stat`} onClick={onClick}><span className="stat-icon">{icon}</span><span><strong className="stat-value">{value}</strong><span className="stat-label">{label}</span><small>{hint}</small></span></button>; }
-function unitLabel(unit: string) { return ({ pcs: 'шт.', m: 'м', m2: 'м²', kg: 'кг', l: 'л', roll: 'рул.', sheet: 'лист' } as Record<string, string>)[unit] ?? unit; }
+function Summary({ data }: { data: DashboardResponse }) {
+    const stats = [
+        { icon: Boxes, tone: 'purple', value: data.activeMaterials, label: 'Материалов', to: '/stock' },
+        { icon: AlertTriangle, tone: 'amber', value: data.belowMinimumCount, label: 'Ниже минимума', to: lowStock },
+        { icon: ArrowDownLeft, tone: 'mint', value: data.receivingToday, label: 'Приход сегодня', to: '/documents?type=Receiving' },
+        { icon: ArrowUpRight, tone: 'blue', value: data.issueToday, label: 'Расход сегодня', to: '/documents?type=Issue' },
+        { icon: CalendarClock, tone: 'slate', value: data.issueYesterday, label: 'Расход вчера', to: '/consumption' },
+    ];
+    return <>
+        <section className="overview-stats" aria-label="Сводка по позициям">
+            {stats.map(({ icon: Icon, tone, label, value, to }) => (
+                <Link key={label} to={to} className="metric sheet" title={label + ' · позиций'}>
+                    <span className={'symbol ' + tone}><Icon size={21} /></span>
+                    <span>{label}<strong>{number.format(value)}</strong></span>
+                </Link>
+            ))}
+        </section>
+        <div className="overview-grid">
+            <Consumption days={data.consumptionDays ?? []} />
+            <Ink machines={data.inkByMachine ?? []} />
+            <section className="sheet">
+                <div className="sheet-head">
+                    <h2>Требуют внимания</h2>
+                    <Link to={lowStock}>Все позиции <MoveRight size={16} /></Link>
+                </div>
+                {data.attentionMaterials.slice(0, 3).map(item => (
+                    <Link className="entry" key={item.materialId} to={'/stock?material=' + encodeURIComponent(item.materialId)}>
+                        <span className={'stock-signal ' + (item.quantity <= 0 ? 'out' : '')} />
+                        <span className="entry-copy">
+                            <strong>{[item.name, filmMarkerText(item.category)].filter(Boolean).join(' · ')}</strong>
+                            <small>{[item.article, item.category].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        <span className="balance">
+                            <strong className={item.quantity <= 0 ? 'out' : ''}>{number.format(item.quantity)} {unitLabel(item.unit)}</strong>
+                            <small>мин. {number.format(item.minimumQuantity)} {unitLabel(item.unit)}</small>
+                        </span>
+                    </Link>
+                ))}
+                {!data.attentionMaterials.length && <div className="empty-state"><PackageCheck />Все остатки в норме</div>}
+            </section>
+            <section className="sheet">
+                <div className="sheet-head">
+                    <h2>Последние документы</h2>
+                    <Link to="/documents">Все документы <MoveRight size={16} /></Link>
+                </div>
+                {data.recentDocuments.slice(0, 3).map(doc => {
+                    const incoming = doc.type === 'Receiving';
+                    return <Link className="entry" key={doc.documentId} to={'/documents?document=' + encodeURIComponent(doc.documentId)}>
+                        <span className={'symbol ' + (incoming ? 'mint' : 'blue')}>
+                            {incoming ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
+                        </span>
+                        <span className="entry-copy">
+                            <strong>{doc.number} · {incoming ? 'Приход' : 'Расход'}</strong>
+                            <small>{[doc.summary, doc.recipient || doc.userFullName].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        <time>{docDate.format(new Date(doc.postedAtUtc ?? doc.createdAtUtc))}</time>
+                    </Link>;
+                })}
+                {!data.recentDocuments.length && <div className="empty-state"><FileText />Операций пока нет</div>}
+            </section>
+        </div>
+    </>;
+}
+
+function Consumption({ days }: { days: ConsumptionDay[] }) {
+    const max = Math.max(1, ...days.map(day => day.itemCount));
+    return (
+        <section className="sheet consumption-week">
+            <div className="sheet-head">
+                <h2>Расход материалов</h2>
+                <Link to="/consumption">Подробнее <MoveRight size={16} /></Link>
+            </div>
+            <div className="chart-caption">Количество позиций за 7 дней</div>
+            {days.length ? <Link to="/consumption" className="week" aria-label="Статистика расхода за неделю">
+                {days.map((day, index) => {
+                    const date = new Date(day.date.slice(0, 10) + 'T00:00:00');
+                    return <div className="day" key={day.date}
+                        title={dayNumber.format(date) + ' · документов: ' + day.documentCount + (day.topMaterial ? ' · ' + day.topMaterial : '')}>
+                        <div className="bar" style={{ height: (day.itemCount / max * 100) + '%' }}>
+                            <b>{day.itemCount}</b>
+                        </div>
+                        <small>{index === days.length - 1 ? 'Сегодня' : dayLabel.format(date)}<span>{dayNumber.format(date)}</span></small>
+                    </div>;
+                })}
+            </Link> : <div className="empty-state">Нет данных за неделю</div>}
+        </section>
+    );
+}
+
+function Ink({ machines }: { machines: InkMachine[] }) {
+    return <section className="sheet ink-panel">
+        <div className="sheet-head"><h2>Чернила по станкам</h2><span>Остаток, л</span></div>
+        {machines.map(machine => (
+            <Link className="machine" key={machine.machineName} to={'/stock?category=ink&machine=' + encodeURIComponent(machine.machineName)}>
+                <span className="machine-top">
+                    <strong>{machine.machineName}</strong>
+                    <b>{number.format(machine.totalLiters)} л</b><ChevronRight size={15} />
+                </span>
+                <span className="colors">
+                    {machine.colors.map(color => {
+                        const label = color.colorName + ' · ' + number.format(color.quantityLiters) + ' л · минимум ' + number.format(color.minimumLiters) + ' л';
+                        return <span key={color.colorName} title={label} aria-label={label} className={color.belowMinimum ? 'shortage' : ''}>
+                            <i style={{ backgroundColor: color.colorHex }} />
+                            {number.format(color.quantityLiters)}
+                            {color.belowMinimum && <AlertTriangle size={13} aria-label="Ниже минимума" />}
+                        </span>;
+                    })}
+                </span>
+            </Link>
+        ))}
+        {!machines.length && <div className="empty-state">Нет данных о чернилах</div>}
+    </section>;
+}
+
+function unitLabel(unit: string) {
+    return ({ pcs: 'шт.', m: 'м', m2: 'м²', kg: 'кг', l: 'л', roll: 'рул.', sheet: 'лист' } as Record<string, string>)[unit] ?? unit;
+}

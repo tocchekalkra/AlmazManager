@@ -6,7 +6,6 @@ import {
 import {
     LockKeyhole,
     User,
-    Warehouse,
 } from 'lucide-react';
 
 import {
@@ -185,7 +184,7 @@ export default function LoginPage() {
                 <div className="login-brand">
 
                     <div className="login-logo">
-                        <Warehouse size={28} />
+                        <img src="/almaz.svg" width="39" height="39" alt="" />
                     </div>
 
                     <div>
@@ -209,10 +208,6 @@ export default function LoginPage() {
 
 
                 <div className="login-heading">
-
-                    <p className="eyebrow">
-                        WELCOME BACK
-                    </p>
 
                     <h1>
                         Вход в систему

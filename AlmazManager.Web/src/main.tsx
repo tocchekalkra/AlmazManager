@@ -13,6 +13,7 @@ import {
 import { ThemeProvider } from './theme/ThemeContext';
 
 import './styles/global.css';
+import './styles/workspace.css';
 
 createRoot(
     document.getElementById('root')!,

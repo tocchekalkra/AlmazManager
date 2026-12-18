@@ -1,3 +1,4 @@
+import { lazy } from 'react';
 import {
     Navigate,
     Route,
@@ -9,21 +10,22 @@ import AuthorizationRoute from './auth/AuthorizationRoute';
 
 import AppLayout from './components/layout/AppLayout';
 
-import CategoriesPage from './pages/CategoriesPage';
 import DashboardPage from './pages/DashboardPage';
-import ConsumptionPage from './pages/ConsumptionPage';
-import DocumentsPage from './pages/DocumentsPage';
-import InventoryPage from './pages/InventoryPage';
-import IssuePage from './pages/IssuePage';
 import LoginPage from './pages/LoginPage';
-import MaterialsPage from './pages/MaterialsPage';
-import OperationsPage from './pages/OperationsPage';
-import OracalInventoryPage from './pages/OracalInventoryPage';
-import ReceivingPage from './pages/ReceivingPage';
-import SettingsPage from './pages/SettingsPage';
-import StockPage from './pages/StockPage';
-import SuppliesPage from './pages/SuppliesPage';
-import UsersPage from './pages/UsersPage';
+
+const CategoriesPage = lazy(() => import('./pages/CategoriesPage'));
+const ConsumptionPage = lazy(() => import('./pages/ConsumptionPage'));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
+const InventoryPage = lazy(() => import('./pages/InventoryPage'));
+const IssuePage = lazy(() => import('./pages/IssuePage'));
+const MaterialsPage = lazy(() => import('./pages/MaterialsPage'));
+const OperationsPage = lazy(() => import('./pages/OperationsPage'));
+const OracalInventoryPage = lazy(() => import('./pages/OracalInventoryPage'));
+const ReceivingPage = lazy(() => import('./pages/ReceivingPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const StockPage = lazy(() => import('./pages/StockPage'));
+const SuppliesPage = lazy(() => import('./pages/SuppliesPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
 
 export default function App() {
     return (
