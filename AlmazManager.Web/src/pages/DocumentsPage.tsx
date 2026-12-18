@@ -6,6 +6,9 @@ import {
 } from 'react';
 
 import {
+    ArrowDownLeft,
+    ArrowUpRight,
+    ClipboardList,
     FileText,
     RefreshCcw,
     RotateCcw,
@@ -18,6 +21,7 @@ import { loadAllMaterialCatalogItems } from '../api/catalog';
 import { useAuth } from '../auth/AuthContext';
 import { useSearchParams } from 'react-router-dom';
 import { materialDisplayName } from '../utils/material';
+import '../styles/documents.css';
 
 type MaterialItem = {
     id: string;
@@ -239,7 +243,7 @@ export default function DocumentsPage() {
                 </button>
             </div>
 
-            <section className="panel" style={styles.filters}>
+            <section className="panel document-filters">
                 <label style={styles.searchBox}>
                     <Search size={17} />
                     <input
@@ -251,6 +255,7 @@ export default function DocumentsPage() {
                 </label>
 
                 <select
+                    aria-label="Тип документа"
                     value={typeFilter}
                     onChange={(event) => setTypeFilter(event.target.value)}
                     style={styles.control}
@@ -262,6 +267,7 @@ export default function DocumentsPage() {
                 </select>
 
                 <select
+                    aria-label="Статус документа"
                     value={statusFilter}
                     onChange={(event) => setStatusFilter(event.target.value)}
                     style={styles.control}
@@ -276,14 +282,14 @@ export default function DocumentsPage() {
             {error && <div style={styles.error}>{error}</div>}
 
             <section className="panel" style={{ marginTop: 15 }}>
-                <div className="table-wrapper">
+                <div className="table-wrapper document-journal">
                     <table className="data-table">
                         <thead>
                             <tr>
                                 <th>Номер</th>
                                 <th>Тип</th>
                                 <th>Дата</th>
-                                <th>Поставщик / накладная</th>
+                                <th>Поставщик / получатель</th>
                                 <th>Позиций</th>
                                 <th>Статус</th>
                                 <th />
@@ -293,11 +299,15 @@ export default function DocumentsPage() {
                             {!loading && filteredDocuments.map((document) => (
                                 <tr
                                     key={`${document.source}-${document.data.id}`}
-                                    style={styles.clickableRow}
+                                    data-operation={getDocumentType(document)}
                                     onClick={() => setSelected(document)}
                                 >
-                                    <td><strong>{document.data.number}</strong></td>
-                                    <td>{documentTypeLabel(getDocumentType(document))}</td>
+                                    <td>
+                                        <button className="document-number" type="button" aria-label={'Открыть документ ' + document.data.number}>
+                                            {document.data.number}
+                                        </button>
+                                    </td>
+                                    <td><OperationLabel document={document}/></td>
                                     <td>{document.source === 'warehouse' ? new Date(`${document.data.documentDate}T00:00:00`).toLocaleDateString('ru-RU') : new Date(document.data.createdAtUtc).toLocaleString('ru-RU')}</td>
                                     <td>
                                         {document.source === 'warehouse'
@@ -306,13 +316,13 @@ export default function DocumentsPage() {
                                                 .join(' · ') || '—'
                                             : '—'}
                                     </td>
-                                    <td>{document.data.items.length}</td>
+                                    <td><span className="position-caption">Позиций · </span>{document.data.items.length}</td>
                                     <td>
                                         <span style={statusStyle(document.data.status)}>
                                             {statusLabel(document.data.status)}
                                         </span>
                                     </td>
-                                    <td><FileText size={16} /></td>
+                                    <td><FileText size={16} aria-hidden="true"/></td>
                                 </tr>
                             ))}
                         </tbody>
@@ -328,22 +338,25 @@ export default function DocumentsPage() {
             {selected && (
                 <div style={styles.overlay} onMouseDown={() => setSelected(null)}>
                     <div style={styles.modal} onMouseDown={(event) => event.stopPropagation()}>
-                        <div style={styles.modalHeader}>
+                        <div style={styles.modalHeader} data-operation={getDocumentType(selected)}>
                             <div>
-                                <p className="eyebrow">{documentTypeLabel(getDocumentType(selected))}</p>
+                                <OperationLabel document={selected}/>
                                 <h2 style={{ margin: 0 }}>{selected.data.number}</h2>
                             </div>
-                            <button type="button" style={styles.iconButton} onClick={() => setSelected(null)}>
+                            <button type="button" aria-label="Закрыть документ" style={styles.iconButton} onClick={() => setSelected(null)}>
                                 <X size={20} />
                             </button>
                         </div>
 
-                        <div style={styles.metaGrid}>
+                        <div className="document-meta">
                             <Meta label="Статус" value={statusLabel(selected.data.status)} />
                             <Meta label="Создан" value={new Date(selected.data.createdAtUtc).toLocaleString('ru-RU')} />
                             <Meta label="Проведён" value={selected.data.postedAtUtc ? new Date(selected.data.postedAtUtc).toLocaleString('ru-RU') : '—'} />
                             <Meta label="Комментарий" value={selected.data.comment || '—'} />
-                            {selected.source === 'warehouse' && (
+                            {selected.source === 'warehouse' && selected.data.type === 'Issue' && (
+                                <Meta label="Получатель" value={selected.data.recipient || '—'} />
+                            )}
+                            {selected.source === 'warehouse' && selected.data.type === 'Receiving' && (
                                 <>
                                     <Meta label="Поставщик" value={selected.data.supplier || '—'} />
                                     <Meta label="Накладная" value={selected.data.externalNumber || '—'} />
@@ -443,8 +456,15 @@ function getDocumentType(document: UnifiedDocument) {
     return document.source === 'inventory' ? 'Inventory' : document.data.type;
 }
 
-function documentTypeLabel(type: string) {
-    return type === 'Receiving' ? 'Приход' : type === 'Issue' ? 'Расход' : 'Инвентаризация';
+const operations = {
+    Receiving: { icon: ArrowDownLeft, label: 'Приход' },
+    Issue: { icon: ArrowUpRight, label: 'Расход' },
+    Inventory: { icon: ClipboardList, label: 'Инвентаризация' },
+};
+
+function OperationLabel({ document }: { document: UnifiedDocument }) {
+    const { icon: Icon, label } = operations[getDocumentType(document)];
+    return <span className="operation-label"><Icon aria-hidden="true" size={15}/>{label}</span>;
 }
 
 function statusLabel(status: string) {
@@ -466,25 +486,22 @@ function unitLabel(unit: string) {
 }
 
 const styles: Record<string, CSSProperties> = {
-    filters: { display: 'grid', gridTemplateColumns: '1fr 200px 200px', gap: 10 },
     searchBox: {
         display: 'flex', alignItems: 'center', gap: 9,
         border: '1px solid var(--line)', borderRadius: 10,
         padding: '0 11px', minHeight: 42, color: 'var(--muted)',
     },
     searchInput: { width: '100%', border: 0, outline: 0, background: 'transparent', color: 'var(--ink)', font: 'inherit' },
-    control: { minHeight: 42, border: '1px solid var(--line)', borderRadius: 10, background: '#111722', color: 'var(--ink)', padding: '0 10px' },
+    control: { minHeight: 42, border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface)', color: 'var(--ink)', padding: '0 10px' },
     error: { marginTop: 15, border: '1px solid rgba(244,91,105,.35)', background: 'rgba(244,91,105,.08)', color: 'var(--danger)', borderRadius: 12, padding: '12px 14px' },
-    clickableRow: { cursor: 'pointer' },
     empty: { padding: 28, textAlign: 'center', color: 'var(--muted)' },
     statusPosted: { color: 'var(--good)', fontWeight: 700, fontSize: 13 },
     statusCancelled: { color: 'var(--danger)', fontWeight: 700, fontSize: 13 },
     statusDraft: { color: 'var(--warning)', fontWeight: 700, fontSize: 13 },
     overlay: { position: 'fixed', inset: 0, background: 'rgba(3,7,12,.78)', backdropFilter: 'blur(6px)', zIndex: 80, display: 'grid', placeItems: 'center', padding: 24 },
-    modal: { width: 'min(980px, 96vw)', maxHeight: '90vh', overflow: 'auto', background: '#111722', border: '1px solid var(--line)', borderRadius: 18, boxShadow: '0 24px 80px rgba(0,0,0,.45)', padding: 22 },
+    modal: { width: 'min(980px, 96vw)', maxHeight: '90vh', overflow: 'auto', background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 18, boxShadow: '0 24px 80px rgba(0,0,0,.45)', padding: 22 },
     modalHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 },
     iconButton: { border: 0, background: 'transparent', color: 'var(--muted)', cursor: 'pointer', padding: 6 },
-    metaGrid: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0,1fr))', gap: 14, marginBottom: 22 },
     metaLabel: { color: 'var(--muted)', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 4 },
     metaValue: { color: 'var(--ink)', fontSize: 14 },
     subtle: { color: 'var(--muted)', fontSize: 12, marginTop: 3 },
