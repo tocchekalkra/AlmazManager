@@ -1906,10 +1906,10 @@ const styles: Record<
             14,
 
         border:
-            '1px solid #222b35',
+            '1px solid var(--line)',
 
         background:
-            'linear-gradient(145deg, rgba(19,26,35,.96), rgba(12,17,23,.96))',
+            'var(--surface)',
     },
 
     statIcon: {
@@ -1932,12 +1932,12 @@ const styles: Record<
             'rgba(255,255,255,.05)',
 
         color:
-            '#8eb9ff',
+            'var(--accent)',
     },
 
     statLabel: {
         color:
-            '#8b98a8',
+            'var(--muted)',
 
         fontSize:
             12,
@@ -1948,7 +1948,7 @@ const styles: Record<
             3,
 
         color:
-            '#f8fafc',
+            'var(--ink)',
 
         fontSize:
             25,
@@ -1977,7 +1977,7 @@ const styles: Record<
             18,
 
         borderBottom:
-            '1px solid rgba(255,255,255,.06)',
+            '1px solid var(--line)',
     },
 
     helper: {
@@ -1985,7 +1985,7 @@ const styles: Record<
             '5px 0 0',
 
         color:
-            '#7e8a98',
+            'var(--muted)',
 
         fontSize:
             11,
@@ -2011,13 +2011,13 @@ const styles: Record<
             '0 12px',
 
         border:
-            '1px solid #303a49',
+            '1px solid var(--line)',
 
         borderRadius:
             10,
 
         background:
-            '#111922',
+            'var(--surface)',
     },
 
     searchInput: {
@@ -2061,7 +2061,7 @@ const styles: Record<
             '1px solid rgba(255,255,255,.08)',
 
         color:
-            '#7e8a98',
+            'var(--muted)',
 
         textAlign:
             'left',
@@ -2087,10 +2087,10 @@ const styles: Record<
             14,
 
         borderBottom:
-            '1px solid rgba(255,255,255,.06)',
+            '1px solid var(--line)',
 
         color:
-            '#d9e1ea',
+            'var(--ink)',
 
         fontSize:
             13,
@@ -2110,13 +2110,13 @@ const styles: Record<
             999,
 
         background:
-            'rgba(96,165,250,.12)',
+            'rgba(95,154,123,.12)',
 
         border:
-            '1px solid rgba(96,165,250,.2)',
+            '1px solid rgba(95,154,123,.2)',
 
         color:
-            '#bfdbfe',
+            'var(--accent)',
 
         fontSize:
             11,
@@ -2139,7 +2139,7 @@ const styles: Record<
             'rgba(74,222,128,.1)',
 
         color:
-            '#86efac',
+            'var(--good)',
 
         fontSize:
             11,
@@ -2159,7 +2159,7 @@ const styles: Record<
             'rgba(148,163,184,.08)',
 
         color:
-            '#94a3b8',
+            'var(--muted)',
 
         fontSize:
             11,
@@ -2173,7 +2173,7 @@ const styles: Record<
             'center',
 
         color:
-            '#7e8a98',
+            'var(--muted)',
     },
 
     overlay: {
@@ -2216,13 +2216,13 @@ const styles: Record<
             24,
 
         border:
-            '1px solid #263245',
+            '1px solid var(--line)',
 
         borderRadius:
             20,
 
         background:
-            '#111a2a',
+            'var(--surface)',
 
         boxShadow:
             '0 30px 100px rgba(0,0,0,.55)',
@@ -2242,13 +2242,13 @@ const styles: Record<
             24,
 
         border:
-            '1px solid #263245',
+            '1px solid var(--line)',
 
         borderRadius:
             20,
 
         background:
-            '#111a2a',
+            'var(--surface)',
 
         boxShadow:
             '0 30px 100px rgba(0,0,0,.55)',
@@ -2294,7 +2294,7 @@ const styles: Record<
             'rgba(255,255,255,.06)',
 
         color:
-            '#d8e0ea',
+            'var(--ink)',
 
         cursor:
             'pointer',
@@ -2316,7 +2316,7 @@ const styles: Record<
             8,
 
         color:
-            '#e5e7eb',
+            'var(--ink)',
 
         fontSize:
             13,
@@ -2339,16 +2339,16 @@ const styles: Record<
             '11px 14px',
 
         border:
-            '1px solid #303a49',
+            '1px solid var(--line)',
 
         borderRadius:
             10,
 
         background:
-            '#1a2332',
+            'var(--canvas)',
 
         color:
-            '#f8fafc',
+            'var(--ink)',
 
         outline:
             0,
@@ -2394,7 +2394,7 @@ const styles: Record<
             'transparent',
 
         color:
-            '#91a0b2',
+            'var(--muted)',
 
         cursor:
             'pointer',
@@ -2459,7 +2459,7 @@ const styles: Record<
             'pointer',
 
         accentColor:
-            '#3b82f6',
+            'var(--accent)',
     },
 
     message: {
@@ -2484,7 +2484,7 @@ const styles: Record<
             'rgba(127,29,29,.18)',
 
         color:
-            '#fca5a5',
+            'var(--danger)',
     },
 
     successMessage: {
@@ -2495,17 +2495,17 @@ const styles: Record<
             'rgba(20,83,45,.18)',
 
         color:
-            '#86efac',
+            'var(--good)',
     },
 
     infoMessage: {
         borderColor:
-            'rgba(96,165,250,.22)',
+            'rgba(95,154,123,.22)',
 
         background:
-            'rgba(30,64,175,.10)',
+            'rgba(95,154,123,.10)',
 
         color:
-            '#bfdbfe',
+            'var(--accent)',
     },
 };

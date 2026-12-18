@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import api from '../api/api';
+import { inkColor } from '../utils/inkColor';
 import { filmMarkerText } from '../utils/material';
 
 type AttentionMaterial = { materialId: string; name: string; article: string; category: string; quantity: number; minimumQuantity: number; unit: string; status: string };
@@ -54,6 +55,7 @@ export default function DashboardPage() {
     return (
         <div className="page overview">
             <div className="overview-title">
+                <div className="horizon" aria-hidden="true"><i /></div>
                 <div>
                     <h1>Обзор склада</h1>
                     <button className="sync" onClick={() => refresh(v => v + 1)} disabled={loading} title="Обновить данные">
@@ -76,10 +78,10 @@ export default function DashboardPage() {
 
 function Summary({ data }: { data: DashboardResponse }) {
     const stats = [
-        { icon: Boxes, tone: 'purple', value: data.activeMaterials, label: 'Материалов', to: '/stock' },
+        { icon: Boxes, tone: 'forest', value: data.activeMaterials, label: 'Материалов', to: '/stock' },
         { icon: AlertTriangle, tone: 'amber', value: data.belowMinimumCount, label: 'Ниже минимума', to: lowStock },
         { icon: ArrowDownLeft, tone: 'mint', value: data.receivingToday, label: 'Приход сегодня', to: '/documents?type=Receiving' },
-        { icon: ArrowUpRight, tone: 'blue', value: data.issueToday, label: 'Расход сегодня', to: '/documents?type=Issue' },
+        { icon: ArrowUpRight, tone: 'pine', value: data.issueToday, label: 'Расход сегодня', to: '/documents?type=Issue' },
         { icon: CalendarClock, tone: 'slate', value: data.issueYesterday, label: 'Расход вчера', to: '/consumption' },
     ];
     return <>
@@ -122,7 +124,7 @@ function Summary({ data }: { data: DashboardResponse }) {
                 {data.recentDocuments.slice(0, 3).map(doc => {
                     const incoming = doc.type === 'Receiving';
                     return <Link className="entry" key={doc.documentId} to={'/documents?document=' + encodeURIComponent(doc.documentId)}>
-                        <span className={'symbol ' + (incoming ? 'mint' : 'blue')}>
+                        <span className={'symbol ' + (incoming ? 'mint' : 'pine')}>
                             {incoming ? <ArrowDownLeft size={18} /> : <ArrowUpRight size={18} />}
                         </span>
                         <span className="entry-copy">
@@ -174,12 +176,18 @@ function Ink({ machines }: { machines: InkMachine[] }) {
                 </span>
                 <span className="colors">
                     {machine.colors.map(color => {
-                        const label = color.colorName + ' · ' + number.format(color.quantityLiters) + ' л · минимум ' + number.format(color.minimumLiters) + ' л';
-                        return <span key={color.colorName} title={label} aria-label={label} className={color.belowMinimum ? 'shortage' : ''}>
-                            <i style={{ backgroundColor: color.colorHex }} />
-                            {number.format(color.quantityLiters)}
-                            {color.belowMinimum && <AlertTriangle size={13} aria-label="Ниже минимума" />}
-                        </span>;
+                        const liters = number.format(color.quantityLiters);
+                        const label = color.colorName + ' · ' + liters + ' л · минимум ' +
+                            number.format(color.minimumLiters) + ' л' + (color.belowMinimum ? ' · ниже минимума' : '');
+                        return (
+                            <span key={color.colorName} role="img" title={label} aria-label={label}
+                                className={'ink-cell' + (color.belowMinimum ? ' shortage' : '')}
+                                style={{ ...inkColor(color.colorName, color.colorHex),
+                                    minWidth: `max(44px, ${liters.length + 2.25}ch)` }}>
+                                <span>{liters} л</span>
+                                {color.belowMinimum && <AlertTriangle size={16} aria-hidden="true" />}
+                            </span>
+                        );
                     })}
                 </span>
             </Link>

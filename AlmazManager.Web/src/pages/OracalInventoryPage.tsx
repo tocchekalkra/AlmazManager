@@ -1134,11 +1134,11 @@ function WidthCells({
                     style={{
                         color:
                             difference < 0
-                                ? '#fca5a5'
+                                ? 'var(--danger)'
                                 : difference >
                                     0
-                                    ? '#86efac'
-                                    : '#94a3b8',
+                                    ? 'var(--good)'
+                                    : 'var(--muted)',
                     }}
                 >
                     {difference > 0
@@ -1224,9 +1224,9 @@ const styles: Record<
         display: 'grid',
         gap: 4,
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
         borderRadius: 11,
-        background: '#111a24',
+        background: 'var(--surface)',
     },
 
     toolbar: {
@@ -1245,9 +1245,9 @@ const styles: Record<
         gap: 8,
         padding: '0 12px',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#111922',
+        background: 'var(--surface)',
     },
 
     searchInput: {
@@ -1266,9 +1266,9 @@ const styles: Record<
         gap: 8,
         padding: '0 12px',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#111922',
+        background: 'var(--surface)',
         cursor: 'pointer',
         fontSize: 11,
     },
@@ -1287,7 +1287,7 @@ const styles: Record<
         padding: '14px 18px',
         borderBottom:
             '1px solid rgba(255,255,255,.08)',
-        color: '#77879a',
+        color: 'var(--muted)',
         fontSize: 10,
         fontWeight: 800,
         textTransform:
@@ -1304,7 +1304,7 @@ const styles: Record<
         gridTemplateColumns:
             '1.2fr .8fr .8fr',
         gap: 8,
-        color: '#566579',
+        color: 'var(--muted)',
         fontSize: 8,
     },
 
@@ -1361,9 +1361,9 @@ const styles: Record<
         boxSizing:
             'border-box',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 8,
-        background: '#0e151e',
+        background: 'var(--surface)',
         color: '#fff',
         textAlign: 'center',
         fontWeight: 800,
@@ -1375,11 +1375,11 @@ const styles: Record<
         alignItems: 'center',
         gap: 2,
         border:
-            '1px solid rgba(59,130,246,.25)',
+            '1px solid rgba(95,154,123,.25)',
         borderRadius: 7,
         background:
-            'rgba(59,130,246,.08)',
-        color: '#93c5fd',
+            'rgba(95,154,123,.08)',
+        color: 'var(--accent)',
         cursor: 'pointer',
         fontSize: 9,
     },
@@ -1395,7 +1395,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(148,163,184,.06)',
-        color: '#94a3b8',
+        color: 'var(--muted)',
         fontSize: 9,
     },
 
@@ -1404,7 +1404,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(245,158,11,.10)',
-        color: '#fbbf24',
+        color: 'var(--warning)',
         fontSize: 9,
     },
 
@@ -1413,7 +1413,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(34,197,94,.10)',
-        color: '#86efac',
+        color: 'var(--good)',
         fontSize: 9,
     },
 
@@ -1421,8 +1421,8 @@ const styles: Record<
         padding: '5px 8px',
         borderRadius: 999,
         background:
-            'rgba(59,130,246,.08)',
-        color: '#93c5fd',
+            'rgba(95,154,123,.08)',
+        color: 'var(--accent)',
         fontSize: 9,
     },
 
@@ -1431,17 +1431,17 @@ const styles: Record<
         padding: 0,
         background:
             'transparent',
-        color: '#64748b',
+        color: 'var(--muted)',
         cursor: 'pointer',
         fontSize: 9,
     },
 
     emptyDifference: {
-        color: '#475569',
+        color: 'var(--muted)',
     },
 
     muted: {
-        color: '#77879a',
+        color: 'var(--muted)',
         fontSize: 10,
     },
 
@@ -1468,9 +1468,9 @@ const styles: Record<
             'border-box',
         resize: 'vertical',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#151e29',
+        background: 'var(--canvas)',
         color: '#fff',
         padding: 12,
     },
@@ -1488,15 +1488,15 @@ const styles: Record<
         padding: '6px 9px',
         borderRadius: 999,
         background:
-            'rgba(59,130,246,.08)',
-        color: '#93c5fd',
+            'rgba(95,154,123,.08)',
+        color: 'var(--accent)',
         fontSize: 10,
     },
 
     empty: {
         padding: 30,
         textAlign: 'center',
-        color: '#77879a',
+        color: 'var(--muted)',
     },
 
     errorBox: {
@@ -1507,7 +1507,7 @@ const styles: Record<
         borderRadius: 10,
         background:
             'rgba(127,29,29,.18)',
-        color: '#fca5a5',
+        color: 'var(--danger)',
     },
 
     successBox: {
@@ -1521,6 +1521,6 @@ const styles: Record<
         borderRadius: 10,
         background:
             'rgba(20,83,45,.18)',
-        color: '#86efac',
+        color: 'var(--good)',
     },
 }

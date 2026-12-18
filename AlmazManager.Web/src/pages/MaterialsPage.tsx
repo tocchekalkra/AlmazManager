@@ -3500,13 +3500,13 @@ const styles: Record<
         gap:
             10,
         border:
-            '1px solid #283341',
+            '1px solid var(--line)',
         borderRadius:
             10,
         padding:
             '0 12px',
         background:
-            '#111922',
+            'var(--surface)',
     },
 
     searchInput: {
@@ -3526,11 +3526,11 @@ const styles: Record<
 
     select: {
         border:
-            '1px solid #283341',
+            '1px solid var(--line)',
         borderRadius:
             10,
         background:
-            '#111922',
+            'var(--surface)',
         color:
             '#fff',
         padding:
@@ -3549,7 +3549,7 @@ const styles: Record<
         padding:
             18,
         borderBottom:
-            '1px solid rgba(255,255,255,.06)',
+            '1px solid var(--line)',
     },
 
     groupHeaderActions: {
@@ -3561,7 +3561,7 @@ const styles: Record<
 
     sectionSubtitle: {
         color:
-            '#7f8d9d',
+            'var(--muted)',
         fontSize:
             12,
     },
@@ -3577,7 +3577,7 @@ const styles: Record<
 
     groupCard: {
         border:
-            '1px solid #26313d',
+            '1px solid var(--line)',
         borderRadius:
             12,
         overflow:
@@ -3585,7 +3585,7 @@ const styles: Record<
     },
 
     groupCardSorting: {
-        borderColor: '#4a94ff',
+        borderColor: 'var(--accent)',
         cursor: 'grab',
         boxShadow: '0 0 0 2px rgba(74,148,255,.08)',
     },
@@ -3604,7 +3604,7 @@ const styles: Record<
         border:
             0,
         background:
-            '#10171f',
+            'var(--surface)',
         color:
             '#fff',
         cursor:
@@ -3638,9 +3638,9 @@ const styles: Record<
         borderRadius:
             10,
         background:
-            '#141d27',
+            'var(--canvas)',
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
     },
 
     widthValue: {
@@ -3656,11 +3656,11 @@ const styles: Record<
         padding:
             '2px 6px',
         border:
-            '1px solid rgba(74,166,255,.35)',
+            '1px solid rgba(95,154,123,.35)',
         borderRadius:
             6,
         color:
-            '#93c5fd',
+            'var(--accent)',
         fontSize:
             10,
         fontWeight:
@@ -3691,9 +3691,9 @@ const styles: Record<
 
     quantityButton: {
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
         background:
-            '#141d27',
+            'var(--canvas)',
         color:
             '#fff',
         borderRadius:
@@ -3714,9 +3714,9 @@ const styles: Record<
         placeItems:
             'center',
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
         background:
-            '#141d27',
+            'var(--canvas)',
         color:
             '#fff',
         borderRadius:
@@ -3750,9 +3750,9 @@ const styles: Record<
         overflowY:
             'auto',
         background:
-            '#111a2a',
+            'var(--surface)',
         border:
-            '1px solid #273446',
+            '1px solid var(--line)',
         borderRadius:
             18,
         padding:
@@ -3784,7 +3784,7 @@ const styles: Record<
         borderRadius:
             10,
         background:
-            '#1b2532',
+            'var(--canvas)',
         color:
             '#fff',
         cursor:
@@ -3806,11 +3806,11 @@ const styles: Record<
         minHeight:
             50,
         border:
-            '1px solid #2d3949',
+            '1px solid var(--line)',
         background:
-            '#151f2c',
+            'var(--canvas)',
         color:
-            '#9caabd',
+            'var(--muted)',
         borderRadius:
             10,
         cursor:
@@ -3819,11 +3819,11 @@ const styles: Record<
 
     kindButtonActive: {
         border:
-            '1px solid #3b82f6',
+            '1px solid var(--accent)',
         color:
             '#fff',
         background:
-            'rgba(59,130,246,.12)',
+            'rgba(95,154,123,.12)',
     },
 
     formGrid: {
@@ -3861,11 +3861,11 @@ const styles: Record<
         boxSizing:
             'border-box',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius:
             10,
         background:
-            '#1a2332',
+            'var(--canvas)',
         color:
             '#fff',
         padding:
@@ -3892,13 +3892,13 @@ const styles: Record<
 
     presetButton: {
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius:
             9,
         background:
-            '#151e29',
+            'var(--canvas)',
         color:
-            '#9caabd',
+            'var(--muted)',
         padding:
             '9px 14px',
         cursor:
@@ -3907,9 +3907,9 @@ const styles: Record<
 
     presetButtonActive: {
         border:
-            '1px solid #3b82f6',
+            '1px solid var(--accent)',
         background:
-            'rgba(59,130,246,.12)',
+            'rgba(95,154,123,.12)',
         color:
             '#fff',
     },
@@ -3931,13 +3931,13 @@ const styles: Record<
         gap:
             6,
         border:
-            '1px solid rgba(59,130,246,.35)',
+            '1px solid rgba(95,154,123,.35)',
         borderRadius:
             999,
         background:
-            'rgba(59,130,246,.10)',
+            'rgba(95,154,123,.10)',
         color:
-            '#bfdbfe',
+            'var(--accent)',
         padding:
             '7px 11px',
         cursor:
@@ -3961,11 +3961,11 @@ const styles: Record<
         padding:
             12,
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
         borderRadius:
             10,
         background:
-            '#101820',
+            'var(--surface)',
     },
 
     previewTitle: {
@@ -3983,7 +3983,7 @@ const styles: Record<
         gap:
             12,
         color:
-            '#9caabd',
+            'var(--muted)',
         fontSize:
             12,
     },
@@ -4008,7 +4008,7 @@ const styles: Record<
 
     helper: {
         color:
-            '#77879a',
+            'var(--muted)',
         fontSize:
             11,
     },
@@ -4023,7 +4023,7 @@ const styles: Record<
         background:
             'rgba(127,29,29,.2)',
         color:
-            '#fca5a5',
+            'var(--danger)',
     },
 
     emptyState: {
@@ -4032,6 +4032,6 @@ const styles: Record<
         textAlign:
             'center',
         color:
-            '#718096',
+            'var(--muted)',
     },
 };

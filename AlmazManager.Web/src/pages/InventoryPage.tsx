@@ -733,7 +733,7 @@ export default function InventoryPage() {
                                 marginTop:
                                     15,
                                 border:
-                                    '1px solid rgba(74,166,255,.24)',
+                                    '1px solid rgba(95,154,123,.24)',
                                 boxShadow:
                                     '0 10px 28px rgba(0,0,0,.14)',
                             }}
@@ -1117,10 +1117,10 @@ function Difference({
             style={{
                 color:
                     value < 0
-                        ? '#fca5a5'
+                        ? 'var(--danger)'
                         : value > 0
-                            ? '#86efac'
-                            : '#94a3b8',
+                            ? 'var(--good)'
+                            : 'var(--muted)',
             }}
         >
             {value > 0
@@ -1273,9 +1273,9 @@ const styles: Record<
         gap: 4,
         padding: 14,
         border:
-            '1px solid #293542',
+            '1px solid var(--line)',
         borderRadius: 11,
-        background: '#111a24',
+        background: 'var(--surface)',
     },
 
     toolbar: {
@@ -1294,9 +1294,9 @@ const styles: Record<
         minHeight: 42,
         padding: '0 12px',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#111922',
+        background: 'var(--surface)',
     },
 
     searchInput: {
@@ -1314,9 +1314,9 @@ const styles: Record<
         minHeight: 42,
         padding: '0 12px',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#111922',
+        background: 'var(--surface)',
         cursor: 'pointer',
         fontSize: 11,
     },
@@ -1324,7 +1324,7 @@ const styles: Record<
     groupHeader: {
         padding: '17px 20px',
         borderBottom:
-            '1px solid rgba(255,255,255,.06)',
+            '1px solid var(--line)',
     },
 
     groupTitle: {
@@ -1342,13 +1342,13 @@ const styles: Record<
     },
 
     header: {
-        color: '#64748b',
+        color: 'var(--muted)',
         fontSize: 9,
         fontWeight: 800,
         textTransform:
             'uppercase',
         borderBottom:
-            '1px solid rgba(255,255,255,.06)',
+            '1px solid var(--line)',
     },
 
     row: {
@@ -1370,15 +1370,15 @@ const styles: Record<
         display: 'inline-flex',
         marginLeft: 7,
         padding: '2px 6px',
-        border: '1px solid rgba(74,166,255,.35)',
+        border: '1px solid rgba(95,154,123,.35)',
         borderRadius: 6,
-        color: '#93c5fd',
+        color: 'var(--accent)',
         fontSize: 10,
         fontWeight: 900,
     },
 
     article: {
-        color: '#64748b',
+        color: 'var(--muted)',
         fontSize: 9,
         marginTop: 3,
     },
@@ -1402,9 +1402,9 @@ const styles: Record<
         display: 'grid',
         placeItems: 'center',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 8,
-        background: '#151e29',
+        background: 'var(--canvas)',
         color: '#fff',
         cursor: 'pointer',
     },
@@ -1413,9 +1413,9 @@ const styles: Record<
         width: 78,
         height: 33,
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 8,
-        background: '#0e151e',
+        background: 'var(--surface)',
         color: '#fff',
         textAlign: 'center',
         fontWeight: 800,
@@ -1428,22 +1428,22 @@ const styles: Record<
         gap: 4,
         padding: '0 8px',
         border:
-            '1px solid rgba(59,130,246,.25)',
+            '1px solid rgba(95,154,123,.25)',
         borderRadius: 7,
         background:
-            'rgba(59,130,246,.08)',
-        color: '#93c5fd',
+            'rgba(95,154,123,.08)',
+        color: 'var(--accent)',
         cursor: 'pointer',
         fontSize: 9,
     },
 
     muted: {
-        color: '#77879a',
+        color: 'var(--muted)',
         fontSize: 10,
     },
 
     emptyDifference: {
-        color: '#475569',
+        color: 'var(--muted)',
     },
 
     notCounted: {
@@ -1452,7 +1452,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(148,163,184,.06)',
-        color: '#94a3b8',
+        color: 'var(--muted)',
         fontSize: 9,
     },
 
@@ -1462,7 +1462,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(34,197,94,.10)',
-        color: '#86efac',
+        color: 'var(--good)',
         fontSize: 9,
     },
 
@@ -1472,7 +1472,7 @@ const styles: Record<
         borderRadius: 999,
         background:
             'rgba(245,158,11,.10)',
-        color: '#fbbf24',
+        color: 'var(--warning)',
         fontSize: 9,
     },
 
@@ -1486,7 +1486,7 @@ const styles: Record<
     reset: {
         border: 0,
         background: 'transparent',
-        color: '#64748b',
+        color: 'var(--muted)',
         cursor: 'pointer',
         fontSize: 9,
     },
@@ -1514,9 +1514,9 @@ const styles: Record<
             'border-box',
         resize: 'vertical',
         border:
-            '1px solid #303b4a',
+            '1px solid var(--line)',
         borderRadius: 10,
-        background: '#151e29',
+        background: 'var(--canvas)',
         color: '#fff',
         padding: 12,
     },
@@ -1534,15 +1534,15 @@ const styles: Record<
         padding: '6px 9px',
         borderRadius: 999,
         background:
-            'rgba(59,130,246,.08)',
-        color: '#93c5fd',
+            'rgba(95,154,123,.08)',
+        color: 'var(--accent)',
         fontSize: 10,
     },
 
     empty: {
         padding: 30,
         textAlign: 'center',
-        color: '#77879a',
+        color: 'var(--muted)',
     },
 
     errorBox: {
@@ -1553,7 +1553,7 @@ const styles: Record<
         borderRadius: 10,
         background:
             'rgba(127,29,29,.18)',
-        color: '#fca5a5',
+        color: 'var(--danger)',
     },
 
     successBox: {
@@ -1567,6 +1567,6 @@ const styles: Record<
         borderRadius: 10,
         background:
             'rgba(20,83,45,.18)',
-        color: '#86efac',
+        color: 'var(--good)',
     },
 };
