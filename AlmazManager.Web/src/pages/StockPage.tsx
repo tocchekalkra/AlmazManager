@@ -33,23 +33,25 @@ import {
 import { readStock, searchIndex, selectStock, type CatalogPage, type StockItem } from '../utils/stockCatalog';
 import { isAxiosError } from 'axios';
 
-type MaterialGroup = {
-    key: string;
-    name: string;
-    items: StockItem[];
-};
-
-type CategoryGroup = {
-    id: string;
-    name: string;
-    materials: MaterialGroup[];
-};
+import { useAuth } from '../auth/AuthContext';
+import { buildCategoryGroups, materialGroupKey, unitLabel } from '../utils/stockGroups';
+import CompactStock from '../components/CompactStock';
+import { LayoutGrid, Table2 } from 'lucide-react';
 
 const formatNumber = new Intl.NumberFormat('ru-RU', {
     maximumFractionDigits: 3,
 });
 
 export default function StockPage() {
+    const { user } = useAuth();
+    const settingsKey = 'almaz.stock.view.' + (user?.id ?? user?.name);
+    const [compact, setCompact] = useState(() => {
+        try { return localStorage.getItem(settingsKey) !== 'table'; } catch { return true; }
+    });
+    function setView(cards: boolean) {
+        setCompact(cards);
+        try { localStorage.setItem(settingsKey, cards ? 'cards' : 'table'); } catch { /* Optional preference */ }
+    }
     const [searchParams, setSearchParams] = useSearchParams();
     const machine = searchParams.get('machine');
     const initialQuery = searchParams.get('q') ?? '';
@@ -117,16 +119,17 @@ export default function StockPage() {
         if (targetMaterialId && !loading && items) {
             document.querySelector('.stock-page .highlighted-row')?.scrollIntoView({ block: 'center' });
         }
-    }, [targetMaterialId, loading, items, searchParams, term, onlyLow]);
+    }, [targetMaterialId, loading, items, searchParams, term, onlyLow, compact]);
 
+    const tableData = compact && !orderMode ? null : data;
     const standardCategories = useMemo(
         () => buildCategoryGroups(
-            data?.items.filter((item) => item.kind !== 'Oracal641') ?? [],
+            tableData?.items.filter((item) => item.kind !== 'Oracal641') ?? [],
         ),
-        [data],
+        [tableData],
     );
     const oracalItems = useMemo(
-        () => (data?.items.filter((item) => item.kind === 'Oracal641') ?? [])
+        () => (tableData?.items.filter((item) => item.kind === 'Oracal641') ?? [])
             .slice()
             .sort((a, b) => {
                 const colorOrder = (a.colorCode ?? '').localeCompare(
@@ -137,7 +140,7 @@ export default function StockPage() {
 
                 return colorOrder || Number(b.widthMeters ?? 0) - Number(a.widthMeters ?? 0);
             }),
-        [data],
+        [tableData],
     );
 
     async function reorder(targetId: string) {
@@ -304,6 +307,10 @@ export default function StockPage() {
                 </div>
 
                 <div className="heading-actions">
+                    <div className="view-switch" role="group" aria-label="Вид склада">
+                        <button disabled={orderMode} aria-pressed={compact && !orderMode} onClick={() => setView(true)}><LayoutGrid size={16}/>Карточки</button>
+                        <button disabled={orderMode} aria-pressed={!compact || orderMode} onClick={() => setView(false)}><Table2 size={16}/>Таблица</button>
+                    </div>
                     <button
                         type="button"
                         className={orderMode ? 'button primary' : 'button secondary'}
@@ -390,7 +397,15 @@ export default function StockPage() {
             {error && <div style={styles.error}>{error}</div>}
 
             {loading && <div role="status" className="empty-state">Загрузка остатков…</div>}
-            {data && <>
+            {data && compact && !orderMode && <CompactStock items={visible} target={targetMaterialId}
+                storageKey={settingsKey + '.closed'} filtered={!!(machine || term || onlyLow)}
+                exports={kind => (
+                    <>
+                        <button className="button secondary" onClick={() => exportStockExcel(exportItems, kind)}><FileSpreadsheet size={16}/> Excel</button>
+                        <button className="button secondary" onClick={() => runPdfExport(kind)}><FileText size={16}/> PDF</button>
+                    </>
+                )} />}
+            {data && (!compact || orderMode) && <>
                 {standardCategories.length > 1 && <nav className="panel stock-categories" style={styles.categoryNav} aria-label="Быстрый переход по категориям">
                     <strong>Категории:</strong>
                     {standardCategories.map((category) => (
@@ -659,62 +674,6 @@ function StatusCell({ item }: { item: StockItem }) {
     );
 }
 
-function buildCategoryGroups(items: StockItem[]) {
-    const categories = new Map<string, CategoryGroup>();
-    const groups = new Map<string, MaterialGroup>();
-
-    for (const item of items) {
-        const category = categories.get(item.categoryId) ?? {
-            id: item.categoryId,
-            name: item.categoryName,
-            materials: [],
-        };
-        const normalizedName = item.kind === 'Ink'
-            ? (item.machineName?.trim() || 'Без станка')
-            : normalizeMaterialName(item.materialName);
-        const key = materialGroupKey(item);
-        let material = groups.get(key);
-        if (!material) {
-            material = {
-                key,
-                name: normalizedName,
-                items: [],
-            };
-            category.materials.push(material);
-            groups.set(key, material);
-        }
-        material.items.push(item);
-        categories.set(item.categoryId, category);
-    }
-
-    return [...categories.values()].map((category) => ({
-        ...category,
-        materials: category.materials.map((material) => ({
-            ...material,
-            items: material.items.slice().sort((a, b) => a.kind === 'Ink'
-                ? inkColorOrder(a.colorName) - inkColorOrder(b.colorName) || Number(a.packageLiters ?? 0) - Number(b.packageLiters ?? 0)
-                : Number(b.widthMeters ?? 0) - Number(a.widthMeters ?? 0)),
-        })),
-    }));
-}
-
-function materialGroupKey(item: StockItem) {
-    const name = item.kind === 'Ink'
-        ? (item.machineName?.trim() || 'Без станка')
-        : normalizeMaterialName(item.materialName);
-    return `${item.categoryId}:${name.toLowerCase()}`;
-}
-
-function inkColorOrder(value?: string | null) {
-    return ['Cyan', 'Magenta', 'Yellow', 'Black', 'White'].indexOf(value ?? '') < 0
-        ? 99
-        : ['Cyan', 'Magenta', 'Yellow', 'Black', 'White'].indexOf(value ?? '');
-}
-
-function normalizeMaterialName(value: string) {
-    return value.replace(/\s+-?\s*\d+[.,]\d+\s*м\s*$/i, '').trim();
-}
-
 function Stat({
     label,
     value,
@@ -732,14 +691,6 @@ function Stat({
             <div><div className="stat-label">{label}</div><div className="stat-value">{value}</div></div>
         </article>
     );
-}
-
-function unitLabel(unit: string) {
-    const labels: Record<string, string> = {
-        Piece: 'шт.', Meter: 'м', SquareMeter: 'м²', Kilogram: 'кг',
-        Liter: 'л', Roll: 'рул.', Sheet: 'лист',
-    };
-    return labels[unit] ?? unit;
 }
 
 const styles: Record<string, CSSProperties> = {

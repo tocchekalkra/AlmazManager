@@ -1,1572 +1,355 @@
-import {
-    useEffect,
-    useMemo,
-    useState,
-    type CSSProperties,
-} from 'react';
-
-import {
-    Check,
-    CheckCircle2,
-    ClipboardCheck,
-    Minus,
-    Plus,
-    RefreshCcw,
-    RotateCcw,
-    Search,
-} from 'lucide-react';
-
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Check, CheckCheck, ChevronRight, Minus, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { isAxiosError } from 'axios';
 import api from '../api/api';
-import { loadAllMaterialCatalogItems } from '../api/catalog';
-import { filmMarkerText } from '../utils/material';
+import { useAuth } from '../auth/AuthContext';
+import { readStock, searchIndex, selectStock, type CatalogPage, type StockItem } from '../utils/stockCatalog';
+import { buildCategoryGroups, optionName, qty, unitLabel } from '../utils/stockGroups';
+import { materialDisplayName } from '../utils/material';
+import { inkColor } from '../utils/inkColor';
+import { actual, factor, increment, matchesDocument, summarize, type Count, type Draft, type Entry } from '../utils/counts';
 
-type MaterialCatalogItem = {
-    id: string;
-    name: string;
-    article: string;
-    categoryId: string;
-    categoryName: string;
-    unit: string;
-    minimumQuantity: number;
-    currentQuantity: number;
-    belowMinimum: boolean;
-    isActive: boolean;
-    kind: string;
-    widthMeters?: number | null;
-    colorName?: string | null;
-    colorHex?: string | null;
-    machineName?: string | null;
-    packageLiters?: number | null;
-};
+type Filter = 'all' | 'open' | 'counted' | 'changed' | 'problems';
+type DocumentResult = { id: string; number: string; status: string; items: Count[] };
+const empty: Draft = { entries: {}, comment: '' };
+const difference = new Intl.NumberFormat('ru-RU', { signDisplay: 'exceptZero', maximumFractionDigits: 3 });
 
-type InventoryRow = {
-    materialId: string;
-    name: string;
-    article: string;
-    categoryId: string;
-    categoryName: string;
-    kind: string;
-    widthMeters?: number | null;
-    colorName?: string | null;
-    colorHex?: string | null;
-    machineName?: string | null;
-    packageLiters?: number | null;
-    expectedQuantity: number;
-    actualQuantity: number;
-    counted: boolean;
-};
+function restore(key: string): Draft {
+    if (!key) return empty;
+    try {
+        const saved = JSON.parse(localStorage.getItem(key) || 'null') as Draft | null;
+        if (saved && typeof saved.comment === 'string' && saved.entries &&
+            Object.values(saved.entries).every(entry => typeof entry.value === 'string' && Number.isFinite(entry.expected))) {
+            return saved;
+        }
+    } catch { /* Storage may be disabled in a private browser. */ }
+    return empty;
+}
 
-type StandardGroup = {
-    key: string;
-    name: string;
-    categoryId: string;
-    categoryName: string;
-    rows: InventoryRow[];
-};
+function persist(key: string, value: Draft) {
+    if (!key) return false;
+    try {
+        if (value.pending || value.comment || Object.keys(value.entries).length) localStorage.setItem(key, JSON.stringify(value));
+        else localStorage.removeItem(key);
+        return true;
+    } catch { return false; }
+}
 
-type InventoryDocumentResponse = {
-    id: string;
-    number: string;
-    status: string;
-    userId: string;
-    comment?: string | null;
-};
+function message(error: unknown) {
+    if (isAxiosError(error)) return error.response?.data?.message ?? error.response?.data?.title ?? 'Нет ответа от сервера. Проверьте соединение и журнал документов.';
+    return error instanceof Error ? error.message : 'Не удалось выполнить операцию.';
+}
 
-const numberFormatter =
-    new Intl.NumberFormat(
-        'ru-RU',
-        {
-            maximumFractionDigits: 2,
-        },
-    );
+async function catalog(signal?: AbortSignal) {
+    const items = await readStock(async page => (await api.get<CatalogPage>('/stocks/catalog',
+        { params: { page, pageSize: 2000 }, signal, timeout: 30000 })).data);
+    return items.filter(item => item.isActive);
+}
 
-export default function InventoryPage() {
-    const [rows, setRows] =
-        useState<InventoryRow[]>([]);
-
-    const [loading, setLoading] =
-        useState(true);
-
-    const [saving, setSaving] =
-        useState(false);
-
-    const [error, setError] =
-        useState('');
-
-    const [success, setSuccess] =
-        useState('');
-
-    const [search, setSearch] =
-        useState('');
-
-    const [onlyChanged, setOnlyChanged] =
-        useState(false);
-
-    const [comment, setComment] =
-        useState('');
+export default function InventoryPage({ oracal = false }: { oracal?: boolean }) {
+    const { user } = useAuth();
+    const [params, setParams] = useSearchParams();
+    const target = params.get('material');
+    const storageKey = user?.id ? ['almaz.count.v1', api.defaults.baseURL, user.id, oracal ? 'film' : 'all'].join(':') : '';
+    const [draft, setDraft] = useState<Draft>(() => restore(storageKey));
+    const [stored, setStored] = useState(!!storageKey);
+    const [stock, setItems] = useState<StockItem[] | null>(null);
+    const [filter, setFilter] = useState<Filter>('all');
+    const [category, setCategory] = useState('');
+    const [search, setSearch] = useState('');
+    const [focus, setFocus] = useState('');
+    const [revision, reload] = useState(0);
+    const [error, setError] = useState('');
+    const [success, setSuccess] = useState('');
+    const [saving, setSaving] = useState(false);
+    const review = useRef<HTMLDialogElement>(null);
+    const lock = useRef(false);
+    const loaded = useRef(false);
 
     useEffect(() => {
-        loadMaterials();
+        if (loaded.current) setStored(persist(storageKey, draft));
+        loaded.current = true;
+    }, [draft, storageKey]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        const {signal} = controller;
+        setItems(null);
+        setError('');
+        void (async () => {
+            const all = await catalog(signal);
+            let filmAllowed = oracal || user?.role === 'Administrator';
+            if (!filmAllowed && all.some(item => item.kind === 'Oracal641')) {
+                const access = await api.get('/users/me/access', { signal, timeout: 15000 });
+                filmAllowed = !!access.data.canInventoryOracal;
+            }
+            if (!signal.aborted) setItems(all.filter(item => item.kind === 'Oracal641' ? filmAllowed : !oracal));
+        })().catch(err => { if (!signal.aborted) setError(message(err)); });
+        return () => controller.abort();
+    }, [revision, oracal, user?.role]);
+
+    // A successful post may have updated the live stock before its response was lost.
+    // Review that document against its original quantities, even after a reload.
+    const items = useMemo(() => draft.pending ? stock?.map(item => {
+        const entry = draft.entries[item.materialId];
+        return entry ? { ...item, currentQuantity: entry.expected } : item;
+    }) ?? null : stock, [stock, draft.pending, draft.entries]);
+    const index = useMemo(() => searchIndex(items ?? []), [items]);
+    const byId = useMemo(() => new Map(items?.map(item => [item.materialId, item])), [items]);
+    const categories = useMemo(() => new Map(items?.map(item => [item.categoryId, item.categoryName])), [items]);
+    const summary = useMemo(() => summarize(items ?? [], draft.entries), [items, draft.entries]);
+    const { counts, changed, conflicts, invalid, missing, shortages } = summary;
+    const problems = conflicts.size + invalid.size;
+    const total = items?.length ?? 0;
+    const filters: [Filter, string, number][] = [
+        ['all', 'Все', total], ['open', 'Не проверено', total - counts.length],
+        ['counted', 'Проверено', counts.length], ['changed', 'Расхождения', changed.size],
+    ];
+    if (problems) filters.push(['problems', 'Проверить заново', problems]);
+
+    const groups = useMemo(() => {
+        const visible = selectStock(index, search, false, null).filter(item => {
+            const id = item.materialId;
+            if (target && id !== target || category && item.categoryId !== category) return false;
+            if (id === focus || filter === 'all') return true;
+            if (filter === 'problems') return invalid.has(id) || conflicts.has(id);
+            if (filter === 'changed') return changed.has(id);
+            const counted = !!draft.entries[id] && !invalid.has(id);
+            return filter === 'open' ? !counted : counted;
+        });
+        if (oracal) visible.sort((a,b) => (a.colorCode || '').localeCompare(b.colorCode || '', 'ru', { numeric: true }));
+        return buildCategoryGroups(visible);
+    }, [index, search, category, filter, target, focus, invalid, conflicts, changed, draft.entries, oracal]);
+
+    const edit = useCallback((item: StockItem, value: string) => {
+        if (lock.current) return;
+        setSuccess('');
+        setError('');
+        setDraft(current => {
+            if (current.pending) return current;
+            const entries = { ...current.entries };
+            if (value === '') delete entries[item.materialId];
+            else entries[item.materialId] = { value, expected: item.currentQuantity };
+            return { ...current, entries };
+        });
     }, []);
 
-    async function loadMaterials() {
+    function clearFilters() {
+        setCategory('');
+        setSearch('');
+        setFilter('all');
+        setFocus('');
+        if (target) setParams({});
+    }
+
+    function reset() {
+        const prompt = draft.pending
+            ? 'Очистить локальный подсчёт? Сохранённый на сервере документ останется в журнале.'
+            : 'Удалить подсчёт и комментарий на этом устройстве?';
+        if (!window.confirm(prompt)) return;
+        setDraft(empty);
+        setError('');
+        setSuccess('');
+        clearFilters();
+        reload(v => v + 1);
+    }
+
+    async function stockChanged() {
+        const fresh = new Map((await catalog()).map(item => [item.materialId, item]));
+        const changed = counts.some(line => fresh.get(line.materialId)?.currentQuantity !== line.expectedQuantity);
+        if (changed) setItems(current => current?.flatMap(item => fresh.get(item.materialId) ?? []) ?? []);
+        return changed;
+    }
+
+    async function submit() {
+        if (lock.current || !counts.length || problems || missing.size) return;
+        lock.current = true;
+        setSaving(true);
+        setError('');
+        let pending = draft.pending;
         try {
-            setLoading(true);
-            setError('');
-
-            const items =
-                await loadAllMaterialCatalogItems<MaterialCatalogItem>();
-
-            const materials =
-                items.filter(material => material.isActive);
-
-            setRows(
-                materials.map(
-                    material => ({
-                        materialId:
-                            material.id,
-
-                        name:
-                            material.name,
-
-                        article:
-                            material.article,
-
-                        categoryId:
-                            material.categoryId,
-
-                        categoryName:
-                            material.categoryName,
-
-                        kind:
-                            material.kind,
-
-                        widthMeters:
-                            material.widthMeters,
-
-                        colorName: material.colorName,
-                        colorHex: material.colorHex,
-                        machineName: material.machineName,
-                        packageLiters: material.packageLiters,
-
-                        expectedQuantity:
-                            material.currentQuantity,
-
-                        actualQuantity:
-                            0,
-
-                        counted:
-                            false,
-                    }),
-                ),
-            );
-        } catch (
-        requestError: any
-        ) {
-            console.error(
-                requestError,
-            );
-
-            setError(
-                requestError?.response?.data
-                    ?.message ??
-                requestError?.response?.data
-                    ?.title ??
-                'Не удалось загрузить материалы.',
-            );
-        } finally {
-            setLoading(false);
-        }
-    }
-
-    const groups =
-        useMemo(() => {
-            const map =
-                new Map<
-                    string,
-                    StandardGroup
-                >();
-
-            for (const row of rows) {
-                const name = row.kind === 'Ink'
-                    ? (row.machineName?.trim() || 'Без станка')
-                    : normalizeMaterialName(row.name);
-
-                const key =
-                    `${row.categoryId}::${name.trim().toLowerCase()}`;
-
-                const group =
-                    map.get(key) ?? {
-                        key,
-                        name,
-                        categoryId: row.categoryId,
-                        categoryName: row.categoryName,
-                        rows: [],
-                    };
-
-                group.rows.push(row);
-                map.set(key, group);
+            let doc: DocumentResult;
+            if (pending) {
+                doc = (await api.get<DocumentResult>('/inventory-documents/' + pending.id, { timeout: 20000 })).data;
+            } else {
+                if (await stockChanged()) {
+                    review.current?.close();
+                    clearFilters();
+                    throw new Error('Остатки изменились. Проверьте отмеченные позиции перед проведением.');
+                }
+                doc = (await api.post<DocumentResult>('/inventory-documents', {
+                    comment: draft.comment.trim() || (oracal ? 'Инвентаризация ORACAL 641' : 'Инвентаризация склада'),
+                    items: counts.map(({ materialId, actualQuantity }) => ({ materialId, actualQuantity })),
+                }, { timeout: 30000 })).data;
+                pending = { id: doc.id, number: doc.number };
+                const next = { ...draft, pending };
+                persist(storageKey, next);
+                setDraft(next);
             }
-
-            return Array.from(
-                map.values(),
-            )
-                .map(group => ({
-                    ...group,
-
-                    rows:
-                        group.rows
-                            .slice()
-                            .sort(
-                                (a, b) =>
-                                    a.kind === 'Ink'
-                                        ? inkColorOrder(a.colorName) - inkColorOrder(b.colorName) || Number(a.packageLiters ?? 0) - Number(b.packageLiters ?? 0)
-                                        : Number(b.widthMeters ?? 0) - Number(a.widthMeters ?? 0),
-                            ),
-                }))
-                .sort(
-                    (a, b) =>
-                        a.name.localeCompare(
-                            b.name,
-                            'ru',
-                        ),
-                );
-        }, [rows]);
-
-    const countedRows =
-        rows.filter(
-            row => row.counted,
-        );
-
-    const changedRows =
-        countedRows.filter(
-            row =>
-                row.actualQuantity !==
-                row.expectedQuantity,
-        );
-
-    const matchedRows =
-        countedRows.filter(
-            row =>
-                row.actualQuantity ===
-                row.expectedQuantity,
-        );
-
-    const notCountedRows =
-        rows.filter(
-            row => !row.counted,
-        );
-
-    const negativeChanges =
-        changedRows.filter(
-            row =>
-                row.actualQuantity <
-                row.expectedQuantity,
-        ).length;
-
-    const positiveChanges =
-        changedRows.filter(
-            row =>
-                row.actualQuantity >
-                row.expectedQuantity,
-        ).length;
-
-    const filteredGroups =
-        useMemo(() => {
-            const normalized =
-                search
-                    .trim()
-                    .toLowerCase();
-
-            return groups
-                .map(group => ({
-                    ...group,
-
-                    rows:
-                        group.rows.filter(
-                            row => {
-                                const matchesSearch =
-                                    !normalized ||
-                                    group.name
-                                        .toLowerCase()
-                                        .includes(
-                                            normalized,
-                                        ) ||
-                                    row.article
-                                        .toLowerCase()
-                                        .includes(
-                                            normalized,
-                                        );
-
-                                const difference =
-                                    row.actualQuantity -
-                                    row.expectedQuantity;
-
-                                const matchesChanged =
-                                    !onlyChanged ||
-                                    (
-                                        row.counted &&
-                                        difference !== 0
-                                    );
-
-                                return (
-                                    matchesSearch &&
-                                    matchesChanged
-                                );
-                            },
-                        ),
-                }))
-                .filter(
-                    group =>
-                        group.rows.length >
-                        0,
-                );
-        }, [
-            groups,
-            search,
-            onlyChanged,
-        ]);
-
-    function changeActualQuantity(
-        materialId: string,
-        value: number,
-    ) {
-        setRows(
-            current =>
-                current.map(
-                    row => {
-                        if (
-                            row.materialId !==
-                            materialId
-                        ) {
-                            return row;
-                        }
-
-                        const raw = Number.isFinite(value) ? value : 0;
-                        const next = Math.max(0,
-                            row.kind === 'Oracal641'
-                                ? Math.round(raw * 100) / 100
-                                : row.kind === 'Ink'
-                                    ? Math.round(raw * 10) / 10
-                                    : Math.round(raw));
-
-                        return {
-                            ...row,
-                            actualQuantity:
-                                next,
-                            counted:
-                                true,
-                        };
-                    },
-                ),
-        );
-    }
-
-    function stepQuantity(
-        materialId: string,
-        delta: number,
-    ) {
-        const row =
-            rows.find(
-                item =>
-                    item.materialId ===
-                    materialId,
-            );
-
-        if (!row) {
-            return;
-        }
-
-        changeActualQuantity(
-            materialId,
-            row.actualQuantity + (row.kind === 'Oracal641' ? delta / 100 : row.kind === 'Ink' ? delta / 10 : delta),
-        );
-    }
-
-    function confirmZero(
-        materialId: string,
-    ) {
-        setRows(
-            current =>
-                current.map(
-                    row =>
-                        row.materialId ===
-                            materialId
-                            ? {
-                                ...row,
-                                actualQuantity:
-                                    0,
-                                counted:
-                                    true,
-                            }
-                            : row,
-                ),
-        );
-    }
-
-    function resetRow(
-        materialId: string,
-    ) {
-        setRows(
-            current =>
-                current.map(
-                    row =>
-                        row.materialId ===
-                            materialId
-                            ? {
-                                ...row,
-                                actualQuantity:
-                                    0,
-                                counted:
-                                    false,
-                            }
-                            : row,
-                ),
-        );
-    }
-
-    function resetAll() {
-        if (
-            countedRows.length === 0
-        ) {
-            return;
-        }
-
-        if (
-            !window.confirm(
-                'Сбросить текущий подсчёт?',
-            )
-        ) {
-            return;
-        }
-
-        setRows(
-            current =>
-                current.map(
-                    row => ({
-                        ...row,
-                        actualQuantity:
-                            0,
-                        counted:
-                            false,
-                    }),
-                ),
-        );
-    }
-
-    async function postInventory() {
-        if (
-            countedRows.length === 0
-        ) {
-            setError(
-                'Сначала посчитайте хотя бы одну позицию.',
-            );
-
-            return;
-        }
-
-        if (
-            notCountedRows.length > 0
-        ) {
-            const confirmed =
-                window.confirm(
-                    `Посчитано ${countedRows.length} из ${rows.length} позиций.\n\n` +
-                    'Непосчитанные материалы не будут изменены.\n\n' +
-                    'Продолжить?',
-                );
-
-            if (!confirmed) {
-                return;
+            if (doc.id !== pending.id || !matchesDocument(counts, doc.items) || doc.status === 'Cancelled') {
+                throw new Error('Состав или статус документа изменился. Проверьте его в журнале. Повторное проведение остановлено.');
             }
-        }
-
-        try {
-            setSaving(true);
-            setError('');
-            setSuccess('');
-
-            const createResponse =
-                await api.post<InventoryDocumentResponse>(
-                    '/inventory-documents',
-                    {
-                        comment:
-                            comment.trim() ||
-                            'Инвентаризация основного склада',
-
-                        items:
-                            countedRows.map(
-                                row => ({
-                                    materialId:
-                                        row.materialId,
-
-                                    actualQuantity:
-                                        row.actualQuantity,
-                                }),
-                            ),
-                    },
-                );
-
-            const document =
-                createResponse.data;
-
-            const postResponse =
-                await api.post<InventoryDocumentResponse>(
-                    `/inventory-documents/${document.id}/post`,
-                );
-
-            setSuccess(
-                `Инвентаризация ${postResponse.data.number} успешно проведена.`,
-            );
-
-            setComment('');
-            setOnlyChanged(false);
-
-            await loadMaterials();
-        } catch (
-        requestError: any
-        ) {
-            console.error(
-                requestError,
-            );
-
-            setError(
-                requestError?.response?.data
-                    ?.message ??
-                requestError?.response?.data
-                    ?.title ??
-                'Не удалось провести инвентаризацию.',
-            );
+            if (doc.status === 'Draft') {
+                if (draft.pending && await stockChanged()) {
+                    throw new Error('Остатки изменились после создания документа. Проведение остановлено. Проверьте документ в журнале.');
+                }
+                doc = (await api.post<DocumentResult>('/inventory-documents/' + doc.id + '/post', undefined, { timeout: 30000 })).data;
+            }
+            if (doc.status !== 'Posted') throw new Error('Сервер не подтвердил проведение. Проверьте документ.');
+            persist(storageKey, empty);
+            setDraft(empty);
+            review.current?.close();
+            clearFilters();
+            window.scrollTo(0, 0);
+            setSuccess('Проведён документ ' + doc.number + '. Проверено позиций — ' + counts.length + '.');
+            reload(v => v + 1);
+        } catch (e) {
+            setError(message(e));
         } finally {
+            lock.current = false;
             setSaving(false);
         }
     }
 
-    return (
-        <div className="page">
-            <div className="page-heading">
-                <div>
-                    <p className="eyebrow">
-                        WAREHOUSE
-                    </p>
-
-                    <h1>
-                        Инвентаризация склада
-                    </h1>
-
-                    <p>
-                        Пересчёт штучных
-                        материалов склада.
-                    </p>
-                </div>
-
-                <button
-                    type="button"
-                    className="button secondary"
-                    onClick={
-                        loadMaterials
-                    }
-                >
-                    <RefreshCcw
-                        size={17}
-                    />
-
-                    Начать заново
+    const busy = saving || !!draft.pending;
+    const hasDraft = !!(draft.pending || draft.comment || Object.keys(draft.entries).length);
+    const canReview = counts.length > 0 && !problems && !missing.size && !saving;
+    return <div className="page count-page">
+        <div className="page-heading">
+            <div><h1>{oracal ? 'Пересчёт ORACAL' : 'Инвентаризация'}</h1>
+                <p>{!stored ? 'Локальное сохранение недоступно' : hasDraft ? 'Черновик сохранён на этом устройстве' : 'Нажмите на ширину для подсчёта или введите факт'}</p>
+            </div>
+            <div className="heading-actions">
+                <button className="button secondary" disabled={saving || !hasDraft} onClick={reset}><RotateCcw size={15}/>Сбросить</button>
+                <button className="button primary" disabled={!canReview} onClick={() => review.current?.showModal()}>
+                    {draft.pending ? 'Проверить документ' : 'Проверить итоги'}<ChevronRight size={17}/>
                 </button>
             </div>
-
-            {error && (
-                <div
-                    style={
-                        styles.errorBox
-                    }
-                >
-                    {error}
-                </div>
-            )}
-
-            {success && (
-                <div
-                    style={
-                        styles.successBox
-                    }
-                >
-                    <CheckCircle2
-                        size={18}
-                    />
-
-                    {success}
-                </div>
-            )}
-
-            <section
-                style={
-                    styles.stats
-                }
-            >
-                <Stat
-                    title="Всего"
-                    value={
-                        rows.length
-                    }
-                />
-
-                <Stat
-                    title="Посчитано"
-                    value={
-                        countedRows.length
-                    }
-                />
-
-                <Stat
-                    title="Совпало"
-                    value={
-                        matchedRows.length
-                    }
-                />
-
-                <Stat
-                    title="Расхождений"
-                    value={
-                        changedRows.length
-                    }
-                />
-
-                <Stat
-                    title="Недостача"
-                    value={
-                        negativeChanges
-                    }
-                />
-
-                <Stat
-                    title="Излишек"
-                    value={
-                        positiveChanges
-                    }
-                />
-            </section>
-
-            <section className="panel">
-                <div
-                    style={
-                        styles.toolbar
-                    }
-                >
-                    <div
-                        style={
-                            styles.search
-                        }
-                    >
-                        <Search
-                            size={17}
-                        />
-
-                        <input
-                            value={
-                                search
-                            }
-                            onChange={
-                                event =>
-                                    setSearch(
-                                        event
-                                            .target
-                                            .value,
-                                    )
-                            }
-                            placeholder="Поиск материала..."
-                            style={
-                                styles.searchInput
-                            }
-                        />
-                    </div>
-
-                    <label
-                        style={
-                            styles.filter
-                        }
-                    >
-                        <input
-                            type="checkbox"
-                            checked={
-                                onlyChanged
-                            }
-                            onChange={
-                                event =>
-                                    setOnlyChanged(
-                                        event
-                                            .target
-                                            .checked,
-                                    )
-                            }
-                        />
-
-                        Только расхождения
-                    </label>
+        </div>
+        {success && <div role="status" className="form-message success">{success}</div>}
+        {error && <div role="alert" className="form-message error">{error} {!items &&
+            <button className="button secondary" onClick={() => reload(v => v + 1)}>Повторить</button>}</div>}
+        {!items && !error && <div className="empty-state">Загрузка остатков…</div>}
+        {items && <>
+            {draft.pending && <p className="form-message error">Документ {draft.pending.number} уже создан. Показаны остатки на момент подсчёта. Нажмите «Проверить документ» или откройте его <Link to={'/documents?document=' + draft.pending.id}>в журнале</Link>.</p>}
+            {missing.size > 0 && <p className="form-message error">Недоступных позиций в черновике — {missing.size}.
+                <button className="button secondary" disabled={busy} onClick={() => {
+                    if (!window.confirm('Удалить из подсчёта только недоступные позиции?')) return;
+                    const entries = { ...draft.entries };
+                    missing.forEach(id => delete entries[id]);
+                    setDraft({ ...draft, entries });
+                }}>Убрать недоступные</button></p>}
+            <section className="sheet count-progress">
+                <div><strong>{counts.length} из {total}</strong> проверено<span>{total ? Math.floor(counts.length * 100 / total) : 0}%</span></div>
+                <progress value={counts.length} max={total || 1} aria-label="Прогресс инвентаризации"/>
+                <div className="filter-chips">
+                    {filters.map(([id, name, count]) => <button key={id} aria-pressed={id === filter} onClick={() => {
+                        setFocus(''); setFilter(id); if (target) setParams({});
+                        if (id === 'problems') { setSearch(''); setCategory(''); }
+                    }}>{name} <b>{count}</b></button>)}
                 </div>
             </section>
-
-            {loading ? (
-                <section
-                    className="panel"
-                    style={{
-                        marginTop:
-                            15,
-                    }}
-                >
-                    <div
-                        style={
-                            styles.empty
-                        }
-                    >
-                        Загрузка...
-                    </div>
-                </section>
-            ) : (
-                filteredGroups.map(
-                    group => (
-                        <section
-                            key={
-                                group.key
-                            }
-                            className="panel"
-                            style={{
-                                marginTop:
-                                    15,
-                                border:
-                                    '1px solid rgba(95,154,123,.24)',
-                                boxShadow:
-                                    '0 10px 28px rgba(0,0,0,.14)',
-                            }}
-                        >
-                            <div
-                                style={
-                                    styles.groupHeader
-                                }
-                            >
-                                <div>
-                                    <p className="eyebrow">
-                                        {group.categoryName}
-                                    </p>
-                                    <h2
-                                        style={
-                                            styles.groupTitle
-                                        }
-                                    >
-                                        {
-                                            group.name
-                                        }
-                                    </h2>
-
-                                    <span
-                                        style={
-                                            styles.muted
-                                        }
-                                    >
-                                        {
-                                            group.rows
-                                                .length
-                                        }{' '}
-                                        {group.rows[0]?.kind === 'Ink' ? 'шт.' : 'ширин'}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div
-                                style={{
-                                    ...styles.grid,
-                                    ...styles.header,
-                                }}
-                            >
-                                <div>
-                                    {group.rows[0]?.kind === 'Ink' ? 'Цвет' : 'Ширина'}
-                                </div>
-
-                                <div>
-                                    Фактический
-                                    подсчёт
-                                </div>
-
-                                <div>
-                                    По системе
-                                </div>
-
-                                <div>
-                                    Разница
-                                </div>
-
-                                <div>
-                                    Статус
-                                </div>
-                            </div>
-
-                            {group.rows.map(
-                                row => {
-                                    const difference =
-                                        row.actualQuantity -
-                                        row.expectedQuantity;
-
-                                    return (
-                                        <div
-                                            key={
-                                                row.materialId
-                                            }
-                                            style={{
-                                                ...styles.grid,
-                                                ...styles.row,
-
-                                                ...(row.counted &&
-                                                    difference !==
-                                                    0
-                                                    ? styles.changedRow
-                                                    : {}),
-                                            }}
-                                        >
-                                            <div>
-                                                {(row.kind === 'Oracal641' || row.kind === 'Ink') && row.colorHex && (
-                                                    <i style={{ display: 'inline-block', width: 16, height: 16, borderRadius: 5, marginRight: 8, verticalAlign: 'middle', background: row.colorHex, border: '1px solid rgba(127,127,127,.35)' }} />
-                                                )}
-                                                <strong
-                                                    style={
-                                                        styles.width
-                                                    }
-                                                >
-                                                    {row.kind === 'Ink'
-                                                        ? `${row.colorName ?? 'Без цвета'} · ${row.packageLiters ?? '—'} л`
-                                                        : row.widthMeters ? formatWidth(row.widthMeters) : '—'}
-                                                </strong>
-
-                                                {filmMarkerText(row.categoryName) && (
-                                                    <span style={styles.filmMarker}>
-                                                        {filmMarkerText(row.categoryName)}
-                                                    </span>
-                                                )}
-
-                                                <div
-                                                    style={
-                                                        styles.article
-                                                    }
-                                                >
-                                                    {
-                                                        row.article
-                                                    }
-                                                </div>
-                                            </div>
-
-                                            <div
-                                                style={
-                                                    styles.fact
-                                                }
-                                            >
-                                                <div
-                                                    style={
-                                                        styles.counter
-                                                    }
-                                                >
-                                                    <button
-                                                        type="button"
-                                                        style={
-                                                            styles.counterButton
-                                                        }
-                                                        onClick={() =>
-                                                            stepQuantity(
-                                                                row.materialId,
-                                                                -1,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Minus
-                                                            size={
-                                                                15
-                                                            }
-                                                        />
-                                                    </button>
-
-                                                    <input
-                                                        type="number"
-                                                        min="0"
-                                                        step={row.kind === 'Oracal641' ? '0.01' : row.kind === 'Ink' ? '0.1' : '1'}
-                                                        value={
-                                                            row.actualQuantity
-                                                        }
-                                                        onChange={
-                                                            event =>
-                                                                changeActualQuantity(
-                                                                    row.materialId,
-                                                                    Number(
-                                                                        event
-                                                                            .target
-                                                                            .value,
-                                                                    ),
-                                                                )
-                                                        }
-                                                        style={
-                                                            styles.factInput
-                                                        }
-                                                    />
-
-                                                    <button
-                                                        type="button"
-                                                        style={
-                                                            styles.counterButton
-                                                        }
-                                                        onClick={() =>
-                                                            stepQuantity(
-                                                                row.materialId,
-                                                                1,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Plus
-                                                            size={
-                                                                15
-                                                            }
-                                                        />
-                                                    </button>
-
-                                                    <span
-                                                        style={
-                                                            styles.muted
-                                                        }
-                                                    >
-                                                        {quantityUnit(row.kind)}
-                                                    </span>
-                                                </div>
-
-                                                {!row.counted && (
-                                                    <button
-                                                        type="button"
-                                                        style={
-                                                            styles.zeroButton
-                                                        }
-                                                        onClick={() =>
-                                                            confirmZero(
-                                                                row.materialId,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Check
-                                                            size={
-                                                                12
-                                                            }
-                                                        />
-                                                        Подтвердить
-                                                        0
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            <strong>
-                                                {numberFormatter.format(
-                                                    row.expectedQuantity,
-                                                )}{' '}
-                                                {quantityUnit(row.kind)}
-                                            </strong>
-
-                                            <Difference
-                                                counted={
-                                                    row.counted
-                                                }
-                                                value={
-                                                    difference
-                                                }
-                                            />
-
-                                            <Status
-                                                counted={
-                                                    row.counted
-                                                }
-                                                difference={
-                                                    difference
-                                                }
-                                                onReset={() =>
-                                                    resetRow(
-                                                        row.materialId,
-                                                    )
-                                                }
-                                            />
-                                        </div>
-                                    );
-                                },
-                            )}
-                        </section>
-                    ),
-                )
-            )}
-
-            <section
-                className="panel"
-                style={{
-                    marginTop:
-                        20,
-                }}
-            >
-                <div
-                    style={
-                        styles.footer
-                    }
-                >
-                    <label
-                        style={
-                            styles.comment
-                        }
-                    >
-                        <span>
-                            Комментарий
-                        </span>
-
-                        <textarea
-                            value={
-                                comment
-                            }
-                            onChange={
-                                event =>
-                                    setComment(
-                                        event
-                                            .target
-                                            .value,
-                                    )
-                            }
-                            style={
-                                styles.textarea
-                            }
-                            placeholder="Комментарий к инвентаризации..."
-                        />
-                    </label>
-
-                    <div
-                        style={
-                            styles.actions
-                        }
-                    >
-                        <div
-                            style={
-                                styles.progress
-                            }
-                        >
-                            {countedRows.length}
-                            {' / '}
-                            {rows.length}{' '}
-                            посчитано
-                        </div>
-
-                        <button
-                            type="button"
-                            className="button secondary"
-                            disabled={
-                                countedRows.length ===
-                                0
-                            }
-                            onClick={
-                                resetAll
-                            }
-                        >
-                            <RotateCcw
-                                size={17}
-                            />
-                            Сбросить
-                        </button>
-
-                        <button
-                            type="button"
-                            className="button primary"
-                            disabled={
-                                saving ||
-                                countedRows.length ===
-                                0
-                            }
-                            onClick={
-                                postInventory
-                            }
-                        >
-                            <ClipboardCheck
-                                size={18}
-                            />
-
-                            {saving
-                                ? 'Проведение...'
-                                : 'Провести'}
-                        </button>
-                    </div>
+            <div className="count-tools">
+                <label><Search size={17}/><input aria-label="Поиск для подсчёта" type="search" placeholder="Поиск по названию, ширине или цвету"
+                    value={search} onChange={event => { setSearch(event.target.value); if (target) setParams({}); }}/></label>
+                {!oracal && <select aria-label="Категория" value={category} onChange={event => {
+                    setCategory(event.target.value); if (target) setParams({});
+                }}><option value="">Все категории</option>
+                    {[...categories].map(([id,name]) => <option value={id} key={id}>{name}</option>)}
+                </select>}
+                {(target || category || search || filter !== 'all') && <button className="button secondary" onClick={clearFilters}>
+                    {target ? 'Показать весь склад' : 'Сбросить фильтры'}
+                </button>}
+            </div>
+            {!groups.length && <div className="empty-state">Нет позиций для этого фильтра</div>}
+            {groups.map(group => <section key={group.id} className="count-category">
+                <h2>{group.name}</h2>
+                {group.materials.map(material => <div key={material.key} className="count-line">
+                    <h3>{material.items[0].kind === 'Oracal641' && <i className="tint" style={{ backgroundColor: material.items[0].colorHex || '#888' }}/>}
+                        {material.name}</h3>
+                    <div className="count-options">{material.items.map(item => <Counter key={item.materialId} item={item}
+                        entry={draft.entries[item.materialId]} edit={edit} focus={setFocus} disabled={busy}/>)}</div>
+                </div>)}
+            </section>)}
+            {total > 0 && <div className="count-footer">
+                <span>Проверено <b>{counts.length} / {total}</b></span>
+                <button className="button primary" disabled={!canReview} onClick={() => review.current?.showModal()}>{draft.pending ? 'Проверить документ' : 'Проверить итоги'}<ChevronRight size={16}/></button>
+            </div>}
+        </>}
+        <dialog ref={review} className="work-dialog review" aria-label="Итоги инвентаризации"
+            onCancel={event => { if (saving) event.preventDefault(); }}>
+            <div>
+                <header><h2>Итоги инвентаризации</h2><button aria-label="Закрыть" disabled={saving} onClick={() => review.current?.close()}><X size={20}/></button></header>
+                <div className="summary-cells">
+                    <div>Совпало<b>{counts.length - changed.size}</b></div>
+                    <div>Недостача<b className="danger">{shortages}</b></div>
+                    <div>Излишек<b className="good-text">{changed.size - shortages}</b></div>
                 </div>
-            </section>
-        </div>
-    );
+                <p>Проверено {counts.length} из {total}. {total > counts.length && 'Остальные позиции останутся без изменений.'}</p>
+                <div className="review-lines">
+                    {counts.map(line => {
+                        const item = byId.get(line.materialId)!;
+                        return <div className="movement" key={line.materialId}>
+                            <span>{materialDisplayName(item)}<small>{item.article}</small></span>
+                            <span><b>{qty.format(line.expectedQuantity)} → {qty.format(line.actualQuantity)} {unitLabel(item.unit)}</b>
+                                <small>{changed.has(line.materialId) ? difference.format(line.actualQuantity - line.expectedQuantity) : 'Совпало'}</small></span>
+                        </div>;
+                    })}
+                </div>
+                <textarea aria-label="Комментарий" placeholder="Комментарий к инвентаризации" disabled={busy}
+                    value={draft.comment} onChange={e => setDraft({ ...draft, comment: e.target.value })}/>
+                {error && <p role="alert" className="form-message error">{error}</p>}
+                {draft.pending && <p>Повторная проверка документа {draft.pending.number}. Новый документ не создаётся.</p>}
+                <footer><button className="button secondary" disabled={saving} onClick={() => review.current?.close()}>Назад</button>
+                    <button className="button primary" disabled={!canReview} onClick={submit}><CheckCheck size={17}/>
+                        {saving ? 'Проверка…' : draft.pending ? 'Проверить и провести' : 'Провести'}
+                    </button></footer>
+            </div>
+        </dialog>
+    </div>;
 }
 
-function Difference({
-    counted,
-    value,
-}: {
-    counted: boolean;
-    value: number;
+const Counter = memo(function Counter({ item, entry, edit, focus, disabled }: {
+    item: StockItem; entry?: Entry; disabled: boolean;
+    edit: (item: StockItem, value: string) => void; focus: (id: string) => void;
 }) {
-    if (!counted) {
-        return (
-            <span
-                style={
-                    styles.emptyDifference
-                }
-            >
-                —
-            </span>
-        );
-    }
-
-    return (
-        <strong
-            style={{
-                color:
-                    value < 0
-                        ? 'var(--danger)'
-                        : value > 0
-                            ? 'var(--good)'
-                            : 'var(--muted)',
-            }}
-        >
-            {value > 0
-                ? '+'
-                : ''}
-            {numberFormatter.format(
-                value,
-            )}{' '}
-            шт.
-        </strong>
-    );
-}
-
-function Status({
-    counted,
-    difference,
-    onReset,
-}: {
-    counted: boolean;
-    difference: number;
-    onReset: () => void;
-}) {
-    if (!counted) {
-        return (
-            <span
-                style={
-                    styles.notCounted
-                }
-            >
-                Не посчитано
-            </span>
-        );
-    }
-
-    return (
-        <div
-            style={
-                styles.status
-            }
-        >
-            <span
-                style={
-                    difference === 0
-                        ? styles.match
-                        : styles.difference
-                }
-            >
-                {difference === 0
-                    ? 'Совпадает'
-                    : 'Расхождение'}
-            </span>
-
-            <button
-                type="button"
-                style={
-                    styles.reset
-                }
-                onClick={
-                    onReset
-                }
-            >
-                Сбросить
-            </button>
+    const { kind, currentQuantity: expected } = item;
+    const unit = unitLabel(item.unit);
+    const value = entry ? actual(kind, entry.value) : null;
+    const conflict = !!entry && expected !== entry.expected;
+    const delta = value === null ? 0 : value - expected;
+    const invalid = !!entry && value === null;
+    const status = conflict || invalid ? 'warning' : !entry ? '' : delta < 0 ? 'danger' : 'good-text';
+    const set = (next: number) => edit(item, String(next).replace('.', ','));
+    const step = (direction: number) => set(increment(kind, value ?? 0, direction));
+    const label = materialDisplayName(item);
+    const stepLabel = qty.format(1 / factor(kind));
+    return <article className={'sheet counter' + (entry ? ' checked' : '')} aria-label={label}
+        onFocus={() => focus(item.materialId)} onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) focus('');
+        }}>
+        <div className="counter-title">
+            <button type="button" className="count-option" title={'Добавить ' + stepLabel + ' · ' + item.article}
+                style={kind === 'Ink' ? inkColor(item.colorName || '', item.colorHex) : undefined}
+                onClick={() => step(1)} disabled={disabled || invalid || conflict}>{optionName(item)}</button>
+            <button className="undo-count" disabled={!entry || disabled} aria-label={'Сбросить ' + label} onClick={() => edit(item, '')}><RotateCcw size={15}/></button>
         </div>
-    );
-}
-
-function Stat({
-    title,
-    value,
-}: {
-    title: string;
-    value: number;
-}) {
-    return (
-        <div
-            style={
-                styles.stat
-            }
-        >
-            <span
-                style={
-                    styles.muted
-                }
-            >
-                {title}
-            </span>
-
-            <strong
-                style={{
-                    fontSize:
-                        22,
-                }}
-            >
-                {value}
-            </strong>
+        <div className="expected">По системе <b>{qty.format(expected)} {unit}</b></div>
+        <div className="stepper">
+            <button aria-label={'Уменьшить на ' + stepLabel} disabled={disabled || conflict || !value} onClick={() => step(-1)}><Minus size={17}/></button>
+            <input aria-label={'Факт · ' + label} inputMode={kind === 'Standard' ? 'numeric' : 'decimal'} disabled={disabled}
+                placeholder="Факт" aria-invalid={invalid} value={entry?.value ?? ''}
+                onFocus={event => event.target.select()} onChange={event => edit(item, event.target.value)}/>
+            <button aria-label={'Добавить ' + stepLabel} disabled={disabled || conflict || invalid} onClick={() => step(1)}><Plus size={17}/></button>
         </div>
-    );
-}
-
-function normalizeMaterialName(
-    name: string,
-) {
-    return name
-        .replace(
-            /\s+\d+[.,]\d+\s*м\s*$/i,
-            '',
-        )
-        .trim();
-}
-
-function inkColorOrder(value?: string | null) {
-    const order = ['Cyan', 'Magenta', 'Yellow', 'Black', 'White'];
-    const index = order.indexOf(value ?? '');
-    return index < 0 ? 99 : index;
-}
-
-function quantityUnit(kind: string) {
-    return kind === 'Oracal641' ? 'м' : kind === 'Ink' ? 'л' : 'шт.';
-}
-
-function formatWidth(
-    value: number,
-) {
-    return `${value.toLocaleString(
-        'ru-RU',
-        {
-            minimumFractionDigits:
-                2,
-            maximumFractionDigits:
-                2,
-        },
-    )} м`;
-}
-
-const styles: Record<
-    string,
-    CSSProperties
-> = {
-    stats: {
-        display: 'grid',
-        gridTemplateColumns:
-            'repeat(6, minmax(0, 1fr))',
-        gap: 10,
-        marginBottom: 18,
-    },
-
-    stat: {
-        display: 'grid',
-        gap: 4,
-        padding: 14,
-        border:
-            '1px solid var(--line)',
-        borderRadius: 11,
-        background: 'var(--surface)',
-    },
-
-    toolbar: {
-        display: 'flex',
-        gap: 12,
-        padding: 16,
-        alignItems: 'center',
-        flexWrap: 'wrap',
-    },
-
-    search: {
-        flex: '1 1 300px',
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        minHeight: 42,
-        padding: '0 12px',
-        border:
-            '1px solid var(--line)',
-        borderRadius: 10,
-        background: 'var(--surface)',
-    },
-
-    searchInput: {
-        flex: 1,
-        border: 0,
-        outline: 0,
-        background: 'transparent',
-        color: '#fff',
-    },
-
-    filter: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        minHeight: 42,
-        padding: '0 12px',
-        border:
-            '1px solid var(--line)',
-        borderRadius: 10,
-        background: 'var(--surface)',
-        cursor: 'pointer',
-        fontSize: 11,
-    },
-
-    groupHeader: {
-        padding: '17px 20px',
-        borderBottom:
-            '1px solid var(--line)',
-    },
-
-    groupTitle: {
-        margin: 0,
-        fontSize: 23,
-    },
-
-    grid: {
-        display: 'grid',
-        gridTemplateColumns:
-            '1fr 1.5fr .85fr .85fr 1fr',
-        gap: 14,
-        alignItems: 'center',
-        padding: '12px 20px',
-    },
-
-    header: {
-        color: 'var(--muted)',
-        fontSize: 9,
-        fontWeight: 800,
-        textTransform:
-            'uppercase',
-        borderBottom:
-            '1px solid var(--line)',
-    },
-
-    row: {
-        minHeight: 60,
-        borderBottom:
-            '1px solid rgba(255,255,255,.045)',
-    },
-
-    changedRow: {
-        background:
-            'rgba(245,158,11,.04)',
-    },
-
-    width: {
-        fontSize: 17,
-    },
-
-    filmMarker: {
-        display: 'inline-flex',
-        marginLeft: 7,
-        padding: '2px 6px',
-        border: '1px solid rgba(95,154,123,.35)',
-        borderRadius: 6,
-        color: 'var(--accent)',
-        fontSize: 10,
-        fontWeight: 900,
-    },
-
-    article: {
-        color: 'var(--muted)',
-        fontSize: 9,
-        marginTop: 3,
-    },
-
-    fact: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        flexWrap: 'wrap',
-    },
-
-    counter: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 5,
-    },
-
-    counterButton: {
-        width: 33,
-        height: 33,
-        display: 'grid',
-        placeItems: 'center',
-        border:
-            '1px solid var(--line)',
-        borderRadius: 8,
-        background: 'var(--canvas)',
-        color: '#fff',
-        cursor: 'pointer',
-    },
-
-    factInput: {
-        width: 78,
-        height: 33,
-        border:
-            '1px solid var(--line)',
-        borderRadius: 8,
-        background: 'var(--surface)',
-        color: '#fff',
-        textAlign: 'center',
-        fontWeight: 800,
-    },
-
-    zeroButton: {
-        minHeight: 29,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 4,
-        padding: '0 8px',
-        border:
-            '1px solid rgba(95,154,123,.25)',
-        borderRadius: 7,
-        background:
-            'rgba(95,154,123,.08)',
-        color: 'var(--accent)',
-        cursor: 'pointer',
-        fontSize: 9,
-    },
-
-    muted: {
-        color: 'var(--muted)',
-        fontSize: 10,
-    },
-
-    emptyDifference: {
-        color: 'var(--muted)',
-    },
-
-    notCounted: {
-        display: 'inline-flex',
-        padding: '5px 8px',
-        borderRadius: 999,
-        background:
-            'rgba(148,163,184,.06)',
-        color: 'var(--muted)',
-        fontSize: 9,
-    },
-
-    match: {
-        display: 'inline-flex',
-        padding: '5px 8px',
-        borderRadius: 999,
-        background:
-            'rgba(34,197,94,.10)',
-        color: 'var(--good)',
-        fontSize: 9,
-    },
-
-    difference: {
-        display: 'inline-flex',
-        padding: '5px 8px',
-        borderRadius: 999,
-        background:
-            'rgba(245,158,11,.10)',
-        color: 'var(--warning)',
-        fontSize: 9,
-    },
-
-    status: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 7,
-        flexWrap: 'wrap',
-    },
-
-    reset: {
-        border: 0,
-        background: 'transparent',
-        color: 'var(--muted)',
-        cursor: 'pointer',
-        fontSize: 9,
-    },
-
-    footer: {
-        display: 'grid',
-        gridTemplateColumns:
-            '1fr auto',
-        gap: 18,
-        padding: 18,
-        alignItems: 'end',
-    },
-
-    comment: {
-        display: 'grid',
-        gap: 7,
-        fontSize: 11,
-        fontWeight: 700,
-    },
-
-    textarea: {
-        width: '100%',
-        minHeight: 80,
-        boxSizing:
-            'border-box',
-        resize: 'vertical',
-        border:
-            '1px solid var(--line)',
-        borderRadius: 10,
-        background: 'var(--canvas)',
-        color: '#fff',
-        padding: 12,
-    },
-
-    actions: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 9,
-        flexWrap: 'wrap',
-        justifyContent:
-            'flex-end',
-    },
-
-    progress: {
-        padding: '6px 9px',
-        borderRadius: 999,
-        background:
-            'rgba(95,154,123,.08)',
-        color: 'var(--accent)',
-        fontSize: 10,
-    },
-
-    empty: {
-        padding: 30,
-        textAlign: 'center',
-        color: 'var(--muted)',
-    },
-
-    errorBox: {
-        padding: '12px 14px',
-        marginBottom: 16,
-        border:
-            '1px solid rgba(239,68,68,.25)',
-        borderRadius: 10,
-        background:
-            'rgba(127,29,29,.18)',
-        color: 'var(--danger)',
-    },
-
-    successBox: {
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '12px 14px',
-        marginBottom: 16,
-        border:
-            '1px solid rgba(34,197,94,.25)',
-        borderRadius: 10,
-        background:
-            'rgba(20,83,45,.18)',
-        color: 'var(--good)',
-    },
-};
+        {!entry ? <div className="count-shortcuts">
+            <button disabled={disabled} onClick={() => { set(expected); focus(''); }}><Check size={15}/>Совпадает</button>
+            {expected !== 0 && <button disabled={disabled} onClick={() => { set(0); focus(''); }}>Ноль</button>}
+        </div> : <div className={'count-result ' + status}>
+            {conflict ? <button disabled={disabled} onClick={() => edit(item, '')}>Остаток изменён · сбросить</button>
+                : invalid ? 'Нужен шаг ' + stepLabel
+                : delta === 0 ? 'Совпало' : (delta > 0 ? 'Излишек ' : 'Недостача ') + difference.format(delta) + ' ' + unit}
+        </div>}
+    </article>;
+});

@@ -14,6 +14,7 @@ import { ThemeProvider } from './theme/ThemeContext';
 
 import './styles/global.css';
 import './styles/workspace.css';
+import './styles/counting.css';
 
 createRoot(
     document.getElementById('root')!,
